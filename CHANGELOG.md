@@ -22,9 +22,11 @@ the published files.
 
 ### Changed
 
-- An empty or non-JSON success response now returns an empty result instead of
-  raising. This can make a failed scan look like a scan with no findings.
+- A success response that is empty, or is neither JSON nor HTML, now returns an
+  empty result instead of raising. This can make a failed scan look like a scan
+  with no findings.
 - An unknown severity is read as `info` instead of raising.
+- A `scanHistoryId` that is not a number is read as missing instead of raising.
 - A finding's `remediation` falls back to joined `fixSteps`, and its `type`
   falls back to `id`.
 - Finding types are also read from the `data` field.
