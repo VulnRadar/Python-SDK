@@ -1,3 +1,5 @@
+from importlib.metadata import PackageNotFoundError, version
+
 from .client import VulnRadar
 from .enums import Severity
 from .exceptions import (
@@ -27,7 +29,12 @@ from .models import (
     FindingTypesResult,
 )
 
-__version__ = "2.0.0b2"
+try:
+    __version__ = version("vulnradar")
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "unknown"
+del version
+
 __all__ = [
     "VulnRadar",
     "Severity",
