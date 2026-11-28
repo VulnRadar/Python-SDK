@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -15,7 +16,7 @@ class Summary:
     info: int
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Summary":
+    def from_dict(cls, data: dict[str, Any]) -> Summary:
         return cls(
             total=data.get("total", 0),
             critical=data.get("critical", 0),

@@ -114,9 +114,10 @@ class HTTPClient:
                     return {}
 
                 try:
-                    return response.json()
+                    data: dict[str, Any] = response.json()
                 except ValueError:
                     return {}
+                return data
             except RateLimitError:
                 raise
             except (AuthenticationError, BadRequestError, NotFoundError):
@@ -125,7 +126,7 @@ class HTTPClient:
                 last_exc = exc
                 if attempt < self._config.retries - 1:
                     time.sleep(self._config.retry_backoff * (2**attempt))
-            except requests.exceptions.Timeout as exc:
+            except requests.exceptions.Timeout:
                 last_exc = VulnRadarError(f"Request timed out after {self._config.timeout}s.")
                 if attempt < self._config.retries - 1:
                     time.sleep(self._config.retry_backoff * (2**attempt))

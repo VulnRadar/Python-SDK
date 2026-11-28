@@ -15,7 +15,7 @@ class VersionInfo:
     message: str | None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "VersionInfo":
+    def from_dict(cls, data: dict[str, Any]) -> VersionInfo:
         return cls(
             current=data.get("current", ""),
             latest=data.get("latest", ""),

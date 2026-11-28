@@ -3,16 +3,16 @@ from __future__ import annotations
 from typing import Any
 
 from .config import VulnRadarConfig
-from .constants import BASE_URL, DEFAULT_TIMEOUT, DEFAULT_RETRIES
+from .constants import BASE_URL, DEFAULT_RETRIES, DEFAULT_TIMEOUT
 from .http import HTTPClient
-from .models.scan_result import ScanResult
 from .models.crawl import CrawlResult, DiscoveryResult
+from .models.scan_result import ScanResult
 from .models.version import VersionInfo
-from .services.scan_service import ScanService
-from .services.history_service import HistoryService
 from .services.crawl_service import CrawlService
 from .services.discovery_service import DiscoveryService
+from .services.history_service import HistoryService
 from .services.metadata_service import MetadataService
+from .services.scan_service import ScanService
 
 
 class VulnRadar:

@@ -27,7 +27,7 @@ class CrawlService:
             RateLimitError: If the rate limit is exceeded.
         """
         validate_url(url)
-        payload: dict = {"url": url}
+        payload: dict[str, object] = {"url": url}
         if urls is not None:
             payload["urls"] = urls
         data = self._http.post("/scan/crawl", payload)

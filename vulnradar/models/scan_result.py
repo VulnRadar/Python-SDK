@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from .findings import Finding
@@ -31,9 +31,11 @@ class ScanResult:
             return None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ScanResult":
+    def from_dict(cls, data: dict[str, Any]) -> ScanResult:
         raw_ts = data.get("scannedAt", "")
-        scanned_at = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.utcnow()
+        scanned_at = (
+            datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.now(UTC)
+        )
 
         return cls(
             url=data.get("url", ""),

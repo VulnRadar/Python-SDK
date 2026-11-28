@@ -37,7 +37,9 @@ class NotFoundError(VulnRadarError):
 class ForbiddenError(VulnRadarError):
     """Raised when access to a resource is forbidden."""
 
-    def __init__(self, message: str = "You do not have permission to access this resource.") -> None:
+    def __init__(
+        self, message: str = "You do not have permission to access this resource."
+    ) -> None:
         super().__init__(message, status_code=403)
 
 
@@ -54,7 +56,7 @@ class RateLimitError(VulnRadarError):
     def __init__(
         self,
         message: str = "Rate limit exceeded. Please wait before retrying.",
-        rate_limit: "RateLimitInfo | None" = None,
+        rate_limit: RateLimitInfo | None = None,
     ) -> None:
         super().__init__(message, status_code=429)
         self.rate_limit = rate_limit
@@ -79,7 +81,9 @@ class RateLimitError(VulnRadarError):
 class ServerError(VulnRadarError):
     """Raised when the API returns a 5xx server error."""
 
-    def __init__(self, message: str = "An internal server error occurred.", status_code: int = 500) -> None:
+    def __init__(
+        self, message: str = "An internal server error occurred.", status_code: int = 500
+    ) -> None:
         super().__init__(message, status_code=status_code)
 
 

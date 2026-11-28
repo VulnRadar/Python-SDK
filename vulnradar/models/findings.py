@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from ..enums import Severity
 
@@ -24,7 +25,7 @@ class Finding:
             return Severity.INFO
 
     @staticmethod
-    def _parse_remediation(data: dict) -> str:
+    def _parse_remediation(data: dict[str, Any]) -> str:
         remediation = data.get("remediation")
         if isinstance(remediation, str) and remediation.strip():
             return remediation
@@ -38,7 +39,7 @@ class Finding:
         return ""
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Finding":
+    def from_dict(cls, data: dict[str, Any]) -> Finding:
         return cls(
             type=str(data.get("type") or data.get("id") or ""),
             title=data.get("title", ""),
