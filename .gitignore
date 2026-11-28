@@ -10,8 +10,7 @@ wheels/
 .venv
 
 main.py
-AI/
-test.txt 
+test.txt
 test.py
 .env
 uv.lock
