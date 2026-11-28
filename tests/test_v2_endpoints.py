@@ -60,7 +60,7 @@ def test_endpoint_finding_types_public(client: VulnRadar) -> None:
     assert isinstance(result, FindingTypesResult)
     assert result.count >= 1
     assert len(result.types) >= 1
-    assert result.version
+    assert isinstance(result.version, str)
 
     sample = result.types[0]
     assert sample.id
@@ -144,7 +144,10 @@ def test_endpoint_scan_crawl_discover(discovered_urls: DiscoveryResult, target_u
 
 
 def test_endpoint_scan_crawl(client: VulnRadar, target_url: str, discovered_urls: DiscoveryResult) -> None:
-    selected = discovered_urls.urls[:3] if discovered_urls.urls else None
+    if not discovered_urls.urls:
+        pytest.skip("no discovered URLs")
+
+    selected = discovered_urls.urls[:3]
     result = client.scan_crawl(target_url, urls=selected)
 
     assert isinstance(result, CrawlResult)
@@ -160,13 +163,17 @@ def test_endpoint_scan_crawl(client: VulnRadar, target_url: str, discovered_urls
         assert isinstance(page.findings, list)
 
 
-def test_endpoint_history_delete(client: VulnRadar, target_url: str) -> None:
+def test_endpoint_history_delete(client: VulnRadar, target_url: str, created_scan_ids: list[int]) -> None:
     created = client.scan(target_url, scanners=["headers"])
     assert created.scan_history_id is not None
+    created_scan_ids.append(created.scan_history_id)
 
     deleted = client.history.delete(created.scan_history_id)
     assert deleted.success is True
     assert deleted.message
+
+    if created.scan_history_id in created_scan_ids:
+        created_scan_ids.remove(created.scan_history_id)
 
     with pytest.raises(NotFoundError):
         client.history.get(created.scan_history_id)

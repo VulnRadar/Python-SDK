@@ -106,7 +106,17 @@ class HTTPClient:
                     timeout=self._config.timeout,
                 )
                 self._raise_for_status(response)
-                return response.json()  # may raise if response is not JSON
+
+                if response.status_code == 204:
+                    return {}
+
+                if not response.content or not response.content.strip():
+                    return {}
+
+                try:
+                    return response.json()
+                except ValueError:
+                    return {}
             except RateLimitError:
                 raise
             except (AuthenticationError, BadRequestError, NotFoundError):

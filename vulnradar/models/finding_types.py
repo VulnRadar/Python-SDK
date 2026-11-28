@@ -15,6 +15,14 @@ class FindingType:
     category: str
     severity: Severity
 
+    @staticmethod
+    def _parse_severity(value: str | None) -> Severity:
+        raw = (value or "info").strip().lower()
+        try:
+            return Severity(raw)
+        except ValueError:
+            return Severity.INFO
+
     @classmethod
     def from_dict(cls, data: dict) -> "FindingType":
         return cls(
@@ -22,7 +30,7 @@ class FindingType:
             type=data.get("type", ""),
             title=data.get("title", ""),
             category=data.get("category", ""),
-            severity=Severity(data.get("severity", "info")),
+            severity=cls._parse_severity(data.get("severity")),
         )
     
     def __eq__(self, other: object) -> bool:
@@ -41,7 +49,10 @@ class FindingTypesResult:
 
     @classmethod
     def from_dict(cls, data: dict) -> "FindingTypesResult":
-        types = [FindingType.from_dict(t) for t in data.get("types", [])]
+        raw_types = data.get("types")
+        if not isinstance(raw_types, list):
+            raw_types = data.get("data", [])
+        types = [FindingType.from_dict(t) for t in raw_types]
         return cls(
             version=data.get("version", ""),
             count=data.get("count", len(types)),

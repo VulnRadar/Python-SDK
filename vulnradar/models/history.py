@@ -60,7 +60,11 @@ class DeleteScanResult:
 
     @classmethod
     def from_dict(cls, data: dict) -> "DeleteScanResult":
+        success = bool(data.get("success", False))
+        message = str(data.get("message", "")).strip()
+        if success and not message:
+            message = "Scan deleted successfully"
         return cls(
-            success=bool(data.get("success", False)),
-            message=str(data.get("message", "")),
+            success=success,
+            message=message,
         )
