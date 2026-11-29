@@ -9,11 +9,10 @@ A Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API.
 > the console, so avoid it. Until a new release is out, call the
 > [v3 API](https://vulnradar.dev/docs/api) directly.
 >
-> The code on `main` calls the v3 API but cannot yet follow a scan to its end:
-> `scan()` and `scan_crawl()` start the scan and then raise `UnexpectedResponseError`,
-> and `history.list()` cannot read the current reply. The sections on authentication,
-> configuration, errors and rate limits describe `main`. The others still describe the
-> old releases.
+> The code on `main` calls the v3 API and runs scans and crawls, but `history.list()`
+> cannot yet read the current reply. This page describes `main`, apart from the sections
+> on listing history, finding types and the version check, which still describe the old
+> releases.
 
 ---
 
@@ -96,55 +95,102 @@ client = VulnRadar(
 
 ### Single URL Scan
 
+The server runs a scan in the background. `scan()` starts it, asks every few seconds how
+it is going, and returns the finished result. Asking does not use up any quota.
+
 ```python
+from vulnradar import Scanner
+
 result = client.scan("https://example.com")
 
-# Optional: run only selected scanners.
-result = client.scan("https://example.com", scanners=["headers", "ssl"])
+# Optional: run only some scanners, keep the result out of the public directory,
+# and wait no longer than two minutes.
+result = client.scan(
+    "https://example.com",
+    scanners=[Scanner.HEADERS, Scanner.SSL],
+    public=False,
+    timeout=120,
+)
 
-print(result.url)
-print(result.scanned_at)
-print(result.duration)
-print(result.scan_history_id)
+print(result.url, result.scanned_at, result.duration_ms, result.scan_history_id)
 
 for finding in result.findings:
-    print(finding.type, finding.severity, finding.title)
+    print(finding.severity, finding.title)
     print(finding.description)
-    print(finding.remediation)
+    for step in finding.fix_steps:
+        print(" -", step)
+
+if result.incomplete:
+    print("Not everything was checked:", ", ".join(result.incomplete))
 ```
 
-Supported target protocols: `http://`, `https://`, `ws://`, `wss://`, `ftp://`, `ftps://`.
+A scan without findings is not necessarily clean: check `result.incomplete`, which lists
+the areas the server could not check. Findings your account marked as false positives are
+included, with `finding.suppressed` set.
 
-**ScanResult fields:**
+Scanner names are checked before anything is sent, because some servers accept a misspelt
+one and then check nothing. The other options are `capture_screenshot`, `port_scan` (needs
+a verified domain) and `team_ids`.
 
-| Field              | Type                  | Description                        |
-|--------------------|-----------------------|------------------------------------|
-| `url`              | `str`                 | Scanned URL                        |
-| `scanned_at`       | `datetime`            | Timestamp of the scan              |
-| `duration`         | `float`               | Scan duration in seconds           |
-| `findings`         | `list[Finding]`       | List of security findings          |
-| `summary`          | `Summary`             | Aggregated finding counts          |
-| `response_headers` | `dict[str, str]`      | HTTP headers from the target       |
-| `scan_history_id`  | `int \| None`         | ID in scan history                 |
-| `notes`            | `str \| None`         | Optional scan notes                |
+A target may be written without a scheme (`example.com`). Servers before 4.0 scan only
+`http` and `https`.
+
+### Without waiting
+
+```python
+job = client.scans.start("https://example.com")
+
+status = client.scans.status(job.id)
+print(status.state, status.categories_completed, status.categories_total)
+
+result = client.scans.wait(job.id, timeout=600)  # or client.scans.cancel(job.id)
+```
+
+`wait()` raises `ScanFailedError` if the scan fails or is cancelled, and `ScanTimeoutError`
+if it is still running after `timeout` seconds. A scan that times out keeps running, so you
+can wait for it again. Errors raised while waiting carry the scan's id in `scan_id`.
+
+### ScanResult fields
+
+| Field | Type | Description |
+|---|---|---|
+| `url` | `str` | Scanned address |
+| `findings` | `list[Finding]` | Security findings |
+| `summary` | `Summary` | Finding counts by severity |
+| `incomplete` | `list[str]` | Areas that were not checked |
+| `scanned_at` | `datetime \| None` | When the scan ran |
+| `duration_ms` | `int \| None` | How long it took, in milliseconds |
+| `scan_history_id` | `int \| None` | Id in your scan history |
+| `public_id` | `str \| None` | Text id of the scan |
+| `response_headers` | `dict[str, str]` | HTTP headers from the target |
+| `tags` | `list[str]` | Tags on the scan |
+| `notes` | `str \| None` | Your notes |
+| `raw` | `dict` | Everything the server sent, such as `siteGrade` or `dnsRecords` |
+
+A `Finding` has `id`, `title`, `severity`, `description`, `category`, `evidence`,
+`explanation`, `risk_impact`, `fix_steps`, `code_examples`, `references`, `suppressed`,
+`remediation_status` and `raw`.
 
 ---
 
 ## Crawl Scans
 
-Perform a deep crawl across multiple pages of a target:
+Scan several pages of a site. Each page counts as one scan against your daily quota, and
+your plan caps how many pages one crawl may take.
 
 ```python
 result = client.scan_crawl("https://example.com")
 
-print(f"Pages scanned: {result.crawl.total_pages}")
-print(f"Total findings: {result.crawl.total_findings}")
+print(f"Pages scanned: {result.pages_scanned}, skipped: {result.pages_skipped}")
+print(f"Total findings: {result.summary.total}")
 
 for page in result.pages:
     print(f"{page.url}: {page.summary.total} findings")
 ```
 
-You can also provide a list of specific URLs to include:
+A `CrawlResult` is a `ScanResult` for the whole site, plus `pages`, `pages_discovered`,
+`pages_scanned`, `pages_skipped` and `pages_unreachable`. You can name the pages to scan,
+and start a crawl without waiting with `client.scans.start_crawl()`.
 
 ```python
 result = client.scan_crawl(
@@ -278,6 +324,8 @@ Every error has `message`, `status_code`, `code` (the server's error code), `req
 | `NetworkError` | none | No complete reply arrived |
 | `RequestTimeoutError` | none | A `NetworkError`: no answer in time. A change may still have happened |
 | `UnexpectedResponseError` | any | A redirect, or a reply that cannot be understood |
+| `ScanFailedError` | none | A scan failed or was cancelled |
+| `ScanTimeoutError` | none | A scan did not finish in the time allowed |
 | `InvalidURLError` | none | A target failed the check made before sending |
 | `VulnRadarError` | other | The base class, also used for statuses such as 402, 409 and 413 |
 
@@ -313,6 +361,7 @@ Severity.HIGH      # "high"
 Severity.MEDIUM    # "medium"
 Severity.LOW       # "low"
 Severity.INFO      # "info"
+Severity.UNKNOWN   # a level this version of the SDK does not know
 ```
 
 Filter findings by severity:
@@ -346,22 +395,13 @@ def read_scan(scan_id: int):
         return client.history.get(scan_id)
 ```
 
-**Use history to avoid redundant scans:**
-
-```python
-history = client.history.list()
-already_scanned = {s.url for s in history.scans}
-
-if target_url not in already_scanned:
-    result = client.scan(target_url)
-```
-
-**Pre-discover URLs before crawling:**
+**Pre-discover pages before crawling:**
 
 ```python
 discovery = client.discover_urls("https://example.com")
 if discovery.total > 0:
-    result = client.scan_crawl("https://example.com", urls=discovery.urls)
+    # Keep within your plan's pages per crawl.
+    result = client.scan_crawl("https://example.com", urls=discovery.urls[:25])
 ```
 
 ---
@@ -388,7 +428,7 @@ uv run pytest -m live
 ```
 
 `VULNRADAR_API_BASE` points them at another server and `VULNRADAR_TEST_URL` changes the scan
-target. Until the rebuild is finished they are expected to fail.
+target.
 
 ---
 
