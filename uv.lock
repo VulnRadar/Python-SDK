@@ -1457,7 +1457,7 @@ wheels = [
 
 [[package]]
 name = "vulnradar"
-version = "2.0.0b2"
+version = "3.0.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "requests" },

@@ -55,8 +55,8 @@ class HistoryService:
         """Every matching scan, newest first, fetching pages as they are needed.
 
         Each page uses one request of the key's quota. The server orders scans by
-        when they finished, so one that finishes, or is deleted, while you iterate
-        can move to another page and be missed.
+        when they finished, so a scan can be missed if one finishes or is deleted
+        while you iterate.
 
         Raises:
             UnexpectedResponseError: If the server keeps sending the same page.
