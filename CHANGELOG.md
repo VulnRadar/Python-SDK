@@ -16,12 +16,34 @@ dates on PyPI (UTC).
   `RateLimitKind`. `RateLimitInfo` is exported.
 - Errors carry `code`, `request_id`, `retry_after` and `body`, and a
   `RateLimitError` says which limit was reached in `kind`.
+- `client.scans` starts scans and crawls, reports their progress, waits for them
+  and cancels them, with `ScanJob`, `ScanStatus`, `ScanState` and `ScanOptions`.
+- `ScanFailedError` and `ScanTimeoutError`. An error raised while waiting names
+  the scan in `scan_id`.
+- Scan options: `public`, `capture_screenshot`, `port_scan` and `team_ids`.
+- `Scanner` lists the scanner names.
+- Results keep the server's whole reply in `raw`, and have `public_id`,
+  `incomplete` and `tags`. Findings have their category, evidence, fix steps,
+  `suppressed` and `remediation_status` among other details.
 
 ### Changed
 
-- The client calls the v3 API. Scans there run in the background, which it
-  cannot follow yet: `scan()` and `scan_crawl()` raise
-  `UnexpectedResponseError` naming the scan they started.
+- The client calls the v3 API. `scan()` and `scan_crawl()` wait for the
+  background scan to finish, for 960 seconds unless `timeout` says otherwise.
+- Scanner names are checked before a scan is sent.
+- `ScanResult.duration` is now `duration_ms`, in milliseconds, and
+  `scanned_at` is `None` when the server gives no time.
+- `CrawlResult` is a `ScanResult` with `pages`, `pages_discovered`,
+  `pages_scanned`, `pages_skipped` and `pages_unreachable`.
+- `CrawlPage.duration` is now `duration_ms`, and `ScanResult`, `Finding` and
+  `CrawlPage` take different constructor arguments.
+- `incomplete` also holds `page-checks` when checks failed to run, and
+  `crawl-pages-not-scanned` when a crawl left pages out, for servers that do not
+  say so themselves.
+- Summary counts that are not numbers are an error.
+- An unfamiliar severity is `Severity.UNKNOWN`, not `info`.
+- Targets without a scheme, with punycode or underscore host names, or using any
+  scheme the server knows are no longer rejected.
 - `retries` counts the attempts after the first, with a default of 2, and only
   reads are retried.
 - A web page in reply raises `UnexpectedResponseError`, not
@@ -40,11 +62,14 @@ dates on PyPI (UTC).
   `high`.
 - `__version__` is read from the installed package, and is `unknown` when the
   source is used without being installed.
-- The timestamp filled in when a reply has none is timezone-aware (UTC).
+- The timestamp filled in when a history entry has none is timezone-aware (UTC).
 - The README now says that no published release works with the current API.
 
 ### Removed
 
+- `Finding.type`, which the server never sends, and `Finding.remediation`; use
+  `fix_steps` and `remediation_status`.
+- `CrawlInfo`, `CrawlResult.crawl` and `CrawlPage.response_headers`.
 - `vulnradar.utils.parse_rate_limit_headers`, and the `VERSION_URL` and
   `RATE_LIMIT_*_HEADER` constants.
 
@@ -54,6 +79,7 @@ dates on PyPI (UTC).
 - Network failures, unreadable replies and odd rate limit headers raise SDK
   errors instead of other exceptions.
 - The version address keeps the path prefix of a self-hosted `base_url`.
+- `history.get()` sets `scan_history_id`.
 
 ### Security
 

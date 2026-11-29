@@ -1,21 +1,14 @@
 from __future__ import annotations
 
-import re
-
 from ..http import HTTPClient
 from ..models.history import DeleteScanResult, HistoryList
 from ..models.scan_result import ScanResult
 from ..replies import read_reply
-
-# Numbers, and the longer text ids newer servers hand out.
-_SCAN_ID = re.compile(r"[A-Za-z0-9_-]+")
+from ..utils.scan_id import scan_id_segment
 
 
 def _scan_path(scan_id: int | str) -> str:
-    text = str(scan_id)
-    if not _SCAN_ID.fullmatch(text):
-        raise ValueError(f"Not a valid scan id: {text!r}")
-    return f"/history/{text}"
+    return f"/history/{scan_id_segment(scan_id)}"
 
 
 class HistoryService:

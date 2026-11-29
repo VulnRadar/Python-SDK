@@ -1,54 +1,63 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 from ..exceptions import InvalidURLError
 
-_DOMAIN_RE = re.compile(
-    r"^(?:[a-zA-Z0-9]"
-    r"(?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
-    r"\.)+[a-zA-Z]{2,}$"
+# Everything any server version knows. Servers before 4.0 scan only http and https.
+_SUPPORTED_SCHEMES = frozenset(
+    {
+        "http",
+        "https",
+        "ws",
+        "wss",
+        "ftp",
+        "ftps",
+        "ssh",
+        "sftp",
+        "smtp",
+        "smtps",
+        "imap",
+        "imaps",
+        "pop3",
+        "pop3s",
+        "mongodb",
+    }
 )
-
-_SUPPORTED_SCHEMES = ("http", "https", "ws", "wss", "ftp", "ftps")
+_MAX_LENGTH = 2048
+# The servers add https:// to anything that does not start with a scheme.
+_HAS_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
 
 def validate_url(url: str) -> str:
-    """Validate that a URL is a well-formed supported URL with a valid domain.
+    """Reject a target no server could scan. The server has the final say.
+
+    An address without a scheme, such as ``example.com``, is accepted. Which
+    schemes can be scanned depends on the server's version.
 
     Args:
-        url: The URL string to validate.
+        url: The target address.
 
     Returns:
-        The original URL if validation passes.
+        The address without surrounding blanks.
 
     Raises:
-        InvalidURLError: If the URL is malformed or uses an unsupported scheme.
+        InvalidURLError: If the address is empty, too long, holds blanks, has no
+            host or uses an unsupported scheme.
     """
+    target = url.strip()
+    if (
+        not target
+        or len(target) > _MAX_LENGTH
+        or any(char.isspace() or not char.isprintable() for char in target)
+    ):
+        raise InvalidURLError(url)
     try:
-        parsed = urlparse(url)
+        parsed = urlsplit(target if _HAS_SCHEME.match(target) else f"https://{target}")
+        _ = parsed.port  # raises ValueError for a port that is not a number
     except ValueError:
         raise InvalidURLError(url) from None
-
-    if parsed.scheme not in _SUPPORTED_SCHEMES:
+    if parsed.scheme not in _SUPPORTED_SCHEMES or not parsed.hostname:
         raise InvalidURLError(url)
-
-    host = parsed.hostname or ""
-    if not host:
-        raise InvalidURLError(url)
-
-    if not _DOMAIN_RE.match(host) and not _is_valid_ip(host):
-        raise InvalidURLError(url)
-
-    return url
-
-
-def _is_valid_ip(host: str) -> bool:
-    import ipaddress
-
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        return False
+    return target

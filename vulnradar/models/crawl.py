@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .fields import integer, objects, required_list, text
 from .findings import Finding
+from .scan_result import ScanResult
 from .summary import Summary
 
 
@@ -14,46 +16,58 @@ class CrawlPage:
     url: str
     findings: list[Finding]
     summary: Summary
-    duration: float
-    response_headers: dict[str, str] = field(default_factory=dict)
+    duration_ms: int | None
+    scan_history_id: int | None
+    raw: dict[str, Any] = field(repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CrawlPage:
         return cls(
-            url=data.get("url", ""),
-            findings=[Finding.from_dict(f) for f in data["findings"]],
+            url=text(data.get("url")) or "",
+            findings=[Finding.from_dict(item) for item in required_list(data, "findings")],
             summary=Summary.of_finished_scan(data["summary"]),
-            duration=float(data.get("duration", 0.0)),
-            response_headers=data.get("responseHeaders", {}),
+            duration_ms=integer(data.get("duration")),
+            scan_history_id=integer(data.get("scanHistoryId")),
+            raw=data,
         )
 
 
 @dataclass
-class CrawlInfo:
-    """Metadata about a crawl operation."""
+class CrawlResult(ScanResult):
+    """A finished crawl: the merged result, and each page on its own."""
 
-    total_pages: int
-    total_findings: int
-    duration: float
-
-
-@dataclass
-class CrawlResult:
-    """Full result of a deep crawl scan."""
-
-    crawl: CrawlInfo
-    pages: list[CrawlPage] = field(default_factory=list)
+    pages: list[CrawlPage]
+    pages_discovered: int
+    pages_scanned: int
+    pages_skipped: int
+    pages_unreachable: list[dict[str, Any]]
+    """Pages that could not be fetched, as ``url`` and ``reason``. Newer servers only."""
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> CrawlResult:
-        crawl_data = data["crawl"]
-        pages = [CrawlPage.from_dict(p) for p in crawl_data["pages"]]
-        crawl = CrawlInfo(
-            total_pages=int(crawl_data.get("totalPages", len(pages))),
-            total_findings=sum(p.summary.total for p in pages),
-            duration=float(data.get("duration", 0.0)),
-        )
-        return cls(crawl=crawl, pages=pages)
+    def _fields(cls, data: dict[str, Any]) -> dict[str, Any]:
+        crawl = data["crawl"]
+        pages = [CrawlPage.from_dict(page) for page in required_list(crawl, "pages")]
+        discovered = integer(crawl.get("pagesDiscovered"))
+        scanned = integer(crawl.get("pagesScanned"))
+        discovered = len(pages) if discovered is None else discovered
+        scanned = len(pages) if scanned is None else scanned
+        skipped = integer(crawl.get("pagesSkipped")) or 0
+        unreachable = objects(crawl.get("pagesUnreachable"))
+
+        fields = super()._fields(data)
+        # Servers before 4.0 do not say a crawl is incomplete when the quota cuts
+        # it short, and pages dropped partway appear only as a lower scanned count.
+        left_out = scanned < discovered or skipped > 0 or bool(unreachable)
+        if left_out and not any(area.startswith("crawl-") for area in fields["incomplete"]):
+            fields["incomplete"].append("crawl-pages-not-scanned")
+        return {
+            **fields,
+            "pages": pages,
+            "pages_discovered": discovered,
+            "pages_scanned": scanned,
+            "pages_skipped": skipped,
+            "pages_unreachable": unreachable,
+        }
 
 
 @dataclass
@@ -65,9 +79,7 @@ class DiscoveryResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DiscoveryResult:
-        urls = data["urls"]
-        if not isinstance(urls, list):
-            raise TypeError("urls")
+        urls = required_list(data, "urls")
         return cls(
             urls=urls,
             total=data.get("total", len(urls)),

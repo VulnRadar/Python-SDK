@@ -1,13 +1,13 @@
-from .crawl import CrawlInfo, CrawlPage, CrawlResult, DiscoveryResult
+from .crawl import CrawlPage, CrawlResult, DiscoveryResult
 from .finding_types import FindingType, FindingTypesResult
 from .findings import Finding
 from .history import DeleteScanResult, HistoryList, HistoryScan
 from .scan_result import ScanResult
+from .scan_status import ScanJob, ScanStatus
 from .summary import Summary
 from .version import VersionInfo
 
 __all__ = [
-    "CrawlInfo",
     "CrawlPage",
     "CrawlResult",
     "DeleteScanResult",
@@ -17,7 +17,9 @@ __all__ = [
     "FindingTypesResult",
     "HistoryList",
     "HistoryScan",
+    "ScanJob",
     "ScanResult",
+    "ScanStatus",
     "Summary",
     "VersionInfo",
 ]

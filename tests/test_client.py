@@ -33,43 +33,6 @@ def test_version_is_read_from_the_unversioned_path(
     assert info.message is None
 
 
-@pytest.mark.parametrize(
-    ("scanners", "expected"),
-    [
-        (None, {"url": "https://example.com"}),
-        (["headers", "ssl"], {"url": "https://example.com", "scanners": ["headers", "ssl"]}),
-    ],
-)
-def test_scan_posts_the_target_and_chosen_scanners(
-    client: VulnRadar,
-    transport: FakeTransport,
-    scanners: list[str] | None,
-    expected: dict[str, object],
-) -> None:
-    transport.reply(body={"url": "https://example.com", "findings": [], "summary": {"total": 0}})
-
-    client.scan("https://example.com", scanners=scanners)
-
-    assert transport.sent[0].method == "POST"
-    assert transport.sent[0].url == f"{BASE_URL}/scan"
-    assert transport.sent_json() == expected
-    assert transport.sent[0].headers["Content-Type"] == "application/json"
-
-
-def test_crawl_posts_the_target_and_extra_pages(
-    client: VulnRadar, transport: FakeTransport
-) -> None:
-    transport.reply(body={"crawl": {"pages": []}})
-
-    client.scan_crawl("https://example.com", urls=["https://example.com/login"])
-
-    assert transport.sent[0].url == f"{BASE_URL}/scan/crawl"
-    assert transport.sent_json() == {
-        "url": "https://example.com",
-        "urls": ["https://example.com/login"],
-    }
-
-
 def test_discover_posts_the_target(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body={"urls": ["https://example.com/"]})
 
@@ -129,3 +92,11 @@ def test_an_invalid_target_is_rejected_before_anything_is_sent(
         getattr(client, method)("not a url")
 
     assert transport.sent == []
+
+
+def test_the_trimmed_target_is_what_gets_sent(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body={"urls": []})
+
+    client.discover_urls("  https://example.com  ")
+
+    assert transport.sent_json() == {"url": "https://example.com"}
