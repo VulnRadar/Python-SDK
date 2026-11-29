@@ -1,40 +1,45 @@
 # VulnRadar Python SDK
 
-A Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API.
+The Python library for the [VulnRadar](https://vulnradar.dev) security scanning API: scan addresses and
+crawl sites, read your scan history, download reports and check webhooks, with typed
+results and errors. It uses version 3 of the API (`/api/v3`).
 
-> **This SDK is being rebuilt and does not work yet.** Every release published so far
-> (0.1.0, 2.0.0b1 and 2.0.0b2) calls the retired v1 or v2 API. Against vulnradar.dev
-> today, only `client.version()` succeeds in them. Version 0.1.0, which
-> `pip install vulnradar` currently installs, also prints each successful API response to
-> the console, so avoid it. Until a new release is out, call the
-> [v3 API](https://vulnradar.dev/docs/api) directly.
->
-> The code on `main` calls the v3 API, and this page describes it. It has not been
-> released yet.
+> **Version 3 is a beta.** Releases before it (0.1.0, 2.0.0b1 and 2.0.0b2) call API
+> versions that no longer exist and do not work. Version 0.1.0 also prints API responses
+> to the console.
 
----
+## Only scan what you may
 
-## Overview
+Scan only sites you own or have written permission to test. Using this library means
+using VulnRadar, under its [Terms of Service](https://vulnradar.dev/legal/terms),
+[Acceptable Use Policy](https://vulnradar.dev/legal/acceptable-use) and
+[Privacy Policy](https://vulnradar.dev/legal/privacy).
 
-VulnRadar scans web targets for security vulnerabilities, exposing findings categorized by severity (critical, high, medium, low, info). This SDK wraps the REST API with:
+## What this library sends
 
-- Full type hints and dataclass-based response models
-- Automatic authentication header injection
-- Structured error handling with custom exceptions
-- Rate limit awareness via response header parsing
-- Configurable timeout and retry logic
-- Support for single scans, deep crawl scans, URL discovery, and history retrieval
+It talks only to the server of the API address you configure,
+`https://vulnradar.dev/api/v3` unless you change it (`client.version()` reads
+`/api/version` on the same server). It sends your API key, what you pass to a call (such as the target and any
+login details), and two headers naming the library: a `User-Agent` with the library and
+Python versions, and `x-vulnradar-client` with the library version, which servers from
+4.0 record against the key. It has no analytics or other telemetry.
 
 ---
 
 ## Installation
 
+Python 3.11 or newer.
+
 ```bash
-pip install vulnradar
+pip install "vulnradar>=3.0.0b1"
 ```
 
-The releases on PyPI require Python 3.10 or newer. The code on `main` requires Python 3.11 or
-newer.
+Name the version while 3.0 is a beta: a plain `pip install vulnradar` still picks an old
+release. If PyPI has no 3.0 release yet, install from the repository:
+
+```bash
+pip install git+https://github.com/VulnRadar/Python-SDK
+```
 
 ---
 
@@ -529,32 +534,14 @@ if discovery.total > 0:
 
 ---
 
-## Contributing
+## Contributing and security
 
-Development uses [uv](https://docs.astral.sh/uv/). Fork the repository, create a branch, and
-before opening a pull request run:
-
-```bash
-uv sync
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest
-```
-
-These tests never touch the network. The tests in `tests/live` call a real server, spend scan
-quota and delete the scans they create. Run them only on purpose, with a key in
-`VULNRADAR_TOKEN`:
-
-```bash
-uv run pytest -m live
-```
-
-`VULNRADAR_API_BASE` points them at another server and `VULNRADAR_TEST_URL` changes the scan
-target.
+See [CONTRIBUTING.md](https://github.com/VulnRadar/Python-SDK/blob/main/CONTRIBUTING.md). Report security problems as described in
+[SECURITY.md](https://github.com/VulnRadar/Python-SDK/blob/main/SECURITY.md), not in a public issue. Changes are listed in the
+[changelog](https://github.com/VulnRadar/Python-SDK/blob/main/CHANGELOG.md).
 
 ---
 
 ## License
 
-MIT. See [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](https://github.com/VulnRadar/Python-SDK/blob/main/LICENSE) for details.
