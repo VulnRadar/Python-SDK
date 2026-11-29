@@ -21,8 +21,8 @@ class CrawlPage:
     def from_dict(cls, data: dict[str, Any]) -> CrawlPage:
         return cls(
             url=data.get("url", ""),
-            findings=[Finding.from_dict(f) for f in data.get("findings", [])],
-            summary=Summary.from_dict(data.get("summary", {})),
+            findings=[Finding.from_dict(f) for f in data["findings"]],
+            summary=Summary.of_finished_scan(data["summary"]),
             duration=float(data.get("duration", 0.0)),
             response_headers=data.get("responseHeaders", {}),
         )
@@ -46,8 +46,8 @@ class CrawlResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CrawlResult:
-        crawl_data = data.get("crawl", {})
-        pages = [CrawlPage.from_dict(p) for p in crawl_data.get("pages", [])]
+        crawl_data = data["crawl"]
+        pages = [CrawlPage.from_dict(p) for p in crawl_data["pages"]]
         crawl = CrawlInfo(
             total_pages=int(crawl_data.get("totalPages", len(pages))),
             total_findings=sum(p.summary.total for p in pages),
@@ -65,7 +65,9 @@ class DiscoveryResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DiscoveryResult:
-        urls = data.get("urls", [])
+        urls = data["urls"]
+        if not isinstance(urls, list):
+            raise TypeError("urls")
         return cls(
             urls=urls,
             total=data.get("total", len(urls)),

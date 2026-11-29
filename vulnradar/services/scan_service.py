@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ..http import HTTPClient
 from ..models.scan_result import ScanResult
+from ..replies import read_scan_reply
 from ..utils.url_validation import validate_url
 
 
@@ -31,4 +32,4 @@ class ScanService:
         if scanners is not None:
             payload["scanners"] = scanners
         data = self._http.post("/scan", payload)
-        return ScanResult.from_dict(data)
+        return read_scan_reply(ScanResult.from_dict, data)

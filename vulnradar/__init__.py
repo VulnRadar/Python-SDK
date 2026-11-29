@@ -1,15 +1,18 @@
-from importlib.metadata import PackageNotFoundError, version
-
+from ._version import __version__ as __version__
 from .client import VulnRadar
-from .enums import Severity
+from .enums import RateLimitKind, Severity
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
     ForbiddenError,
     InvalidURLError,
+    NetworkError,
     NotFoundError,
     RateLimitError,
+    RateLimitInfo,
+    RequestTimeoutError,
     ServerError,
+    UnexpectedResponseError,
     UnprocessableEntityError,
     VulnRadarError,
 )
@@ -29,12 +32,6 @@ from .models import (
     VersionInfo,
 )
 
-try:
-    __version__ = version("vulnradar")
-except PackageNotFoundError:  # running from a source tree that was never installed
-    __version__ = "unknown"
-del version
-
 __all__ = [
     "AuthenticationError",
     "BadRequestError",
@@ -50,12 +47,17 @@ __all__ = [
     "HistoryList",
     "HistoryScan",
     "InvalidURLError",
+    "NetworkError",
     "NotFoundError",
     "RateLimitError",
+    "RateLimitInfo",
+    "RateLimitKind",
+    "RequestTimeoutError",
     "ScanResult",
     "ServerError",
     "Severity",
     "Summary",
+    "UnexpectedResponseError",
     "UnprocessableEntityError",
     "VersionInfo",
     "VulnRadar",

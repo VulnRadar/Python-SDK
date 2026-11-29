@@ -1,13 +1,20 @@
 from __future__ import annotations
 
-from typing import Any
+import os
 
 from .config import VulnRadarConfig
-from .constants import BASE_URL, DEFAULT_RETRIES, DEFAULT_TIMEOUT
+from .constants import (
+    API_KEY_ENV,
+    BASE_URL,
+    BASE_URL_ENV,
+    DEFAULT_RETRIES,
+    DEFAULT_TIMEOUT,
+)
 from .http import HTTPClient
 from .models.crawl import CrawlResult, DiscoveryResult
 from .models.scan_result import ScanResult
 from .models.version import VersionInfo
+from .replies import read_reply
 from .services.crawl_service import CrawlService
 from .services.discovery_service import DiscoveryService
 from .services.history_service import HistoryService
@@ -22,10 +29,16 @@ class VulnRadar:
     typed interface.
 
     Args:
-        api_key: Your VulnRadar API key.
-        base_url: Override the default API base URL.
-        timeout: HTTP request timeout in seconds. Default: 30.
-        retries: Number of retry attempts for transient server errors. Default: 3.
+        api_key: Your VulnRadar API key. Read from VULNRADAR_TOKEN if not given.
+        base_url: The API address. Read from VULNRADAR_API_BASE if not given, else
+            https://vulnradar.dev/api/v3. It must use https unless it points at this
+            computer.
+        timeout: Seconds to wait for the server. Default: 30.
+        retries: Extra attempts for a read that fails on the network or with a server
+            error. Requests that change something are never repeated. Default: 2.
+
+    Raises:
+        ValueError: If there is no usable key or address.
 
     Example:
         >>> from vulnradar import VulnRadar
@@ -36,12 +49,16 @@ class VulnRadar:
 
     def __init__(
         self,
-        api_key: str,
+        api_key: str | None = None,
         *,
-        base_url: str = BASE_URL,
-        timeout: int = DEFAULT_TIMEOUT,
+        base_url: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT,
         retries: int = DEFAULT_RETRIES,
     ) -> None:
+        if api_key is None:
+            api_key = os.environ.get(API_KEY_ENV, "")
+        if base_url is None:
+            base_url = os.environ.get(BASE_URL_ENV) or BASE_URL
         self._config = VulnRadarConfig(
             api_key=api_key,
             base_url=base_url,
@@ -112,5 +129,4 @@ class VulnRadar:
         Returns:
             A VersionInfo object with version strings and status fields.
         """
-        data: dict[str, Any] = self._http.get_unversioned("/api/version")
-        return VersionInfo.from_dict(data)
+        return read_reply(VersionInfo.from_dict, self._http.get_version())

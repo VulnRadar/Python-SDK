@@ -17,7 +17,7 @@ class VersionInfo:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> VersionInfo:
         return cls(
-            current=data.get("current", ""),
+            current=data["current"],
             latest=data.get("latest", ""),
             engine=data.get("engine", ""),
             status=data.get("status", ""),

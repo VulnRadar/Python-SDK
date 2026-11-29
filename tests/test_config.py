@@ -1,0 +1,136 @@
+"""Where the client sends requests and how it holds the key."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.fake import FakeTransport
+from vulnradar import VulnRadar
+
+DEFAULT_URL = "https://vulnradar.dev/api/v3"
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("VULNRADAR_TOKEN", raising=False)
+    monkeypatch.delenv("VULNRADAR_API_BASE", raising=False)
+
+
+def sent_to(sdk: VulnRadar, transport: FakeTransport) -> tuple[str, str]:
+    sdk._http._session.mount("https://", transport)
+    sdk._http._session.mount("http://", transport)
+    transport.reply(body={"scans": []})
+    sdk.history.list()
+    request = transport.sent[-1]
+    return str(request.url), request.headers["Authorization"]
+
+
+def test_the_default_address_is_the_v3_api(transport: FakeTransport) -> None:
+    url, _ = sent_to(VulnRadar(api_key="test-key"), transport)
+
+    assert url == f"{DEFAULT_URL}/history"
+
+
+def test_the_key_and_address_can_come_from_the_environment(
+    transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VULNRADAR_TOKEN", "env-key")
+    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v3/")
+
+    assert sent_to(VulnRadar(), transport) == (
+        "https://scanner.example.test/api/v3/history",
+        "Bearer env-key",
+    )
+
+
+def test_arguments_win_over_the_environment(
+    transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VULNRADAR_TOKEN", "env-key")
+    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v3")
+
+    sdk = VulnRadar(api_key="given-key", base_url=DEFAULT_URL)
+
+    assert sent_to(sdk, transport) == (f"{DEFAULT_URL}/history", "Bearer given-key")
+
+
+def test_whitespace_around_the_key_is_dropped(transport: FakeTransport) -> None:
+    _, authorization = sent_to(VulnRadar(api_key="  file-key\n"), transport)
+
+    assert authorization == "Bearer file-key"
+
+
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_a_missing_key_is_refused(key: str | None) -> None:
+    with pytest.raises(ValueError, match="VULNRADAR_TOKEN"):
+        VulnRadar(api_key=key)
+
+
+@pytest.mark.parametrize("key", ["sec ret", "sec\nret", "sec\tret", "sec\x00ret", "sécret"])
+def test_a_malformed_key_is_refused_without_being_repeated(key: str) -> None:
+    with pytest.raises(ValueError, match="API key") as caught:
+        VulnRadar(api_key=key)
+
+    assert "sec" not in str(caught.value).replace("secret key", "")
+    assert key not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://vulnradar.dev/api/v3",
+        "http://192.0.2.10/api/v3",
+        "http://localhost.example.test/api/v3",
+        "ftp://vulnradar.dev/api/v3",
+        "vulnradar.dev/api/v3",
+        "https:///api/v3",
+        "https://user:pass@vulnradar.dev/api/v3",
+        "https://vulnradar.dev/api/v3?x=1",
+        "https://vulnradar.dev/api/v3#part",
+        "https://vulnradar.dev:port/api/v3",
+        "",
+    ],
+)
+def test_unsafe_or_broken_addresses_are_refused(base_url: str) -> None:
+    with pytest.raises(ValueError, match="base_url"):
+        VulnRadar(api_key="test-key", base_url=base_url)
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://localhost:3000/api/v3",
+        "http://127.0.0.1:3000/api/v3",
+        "http://[::1]:3000/api/v3",
+    ],
+)
+def test_plain_http_is_allowed_to_this_computer_only(
+    transport: FakeTransport, base_url: str
+) -> None:
+    url, _ = sent_to(VulnRadar(api_key="test-key", base_url=base_url), transport)
+
+    assert url == f"{base_url}/history"
+
+
+def test_the_version_address_keeps_a_path_prefix(transport: FakeTransport) -> None:
+    sdk = VulnRadar(api_key="test-key", base_url="https://host.example.test/scanner/api/v3")
+    sdk._http._session.mount("https://", transport)
+    transport.reply(body={"current": "3.9.2"})
+
+    sdk.version()
+
+    assert transport.sent[0].url == "https://host.example.test/scanner/api/version"
+
+
+@pytest.mark.parametrize(("option", "value"), [("retries", -1), ("timeout", 0), ("timeout", -2.5)])
+def test_impossible_settings_are_refused(option: str, value: float) -> None:
+    with pytest.raises(ValueError, match=option):
+        VulnRadar(api_key="test-key", **{option: value})  # type: ignore[arg-type]
+
+
+def test_the_key_does_not_appear_when_objects_are_printed() -> None:
+    sdk = VulnRadar(api_key="do-not-print")
+
+    shown = " ".join(repr(item) for item in (sdk, sdk._config, sdk._http, sdk._http._session.auth))
+
+    assert "do-not-print" not in shown
