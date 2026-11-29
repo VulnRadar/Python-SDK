@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict, Unpack
 
 from ..constants import (
@@ -9,6 +9,7 @@ from ..constants import (
     DEFAULT_POLL_INTERVAL,
     DEFAULT_WAIT_TIMEOUT,
     MAX_FAILED_POLLS,
+    SLOW_REQUEST_TIMEOUT,
 )
 from ..enums import Scanner, ScanState
 from ..exceptions import (
@@ -17,14 +18,17 @@ from ..exceptions import (
     ScanFailedError,
     ScanTimeoutError,
     ServerError,
+    UnexpectedResponseError,
     VulnRadarError,
 )
 from ..http import HTTPClient
+from ..models.fields import required_list
+from ..models.findings import Finding
 from ..models.scan_result import ScanResult
 from ..models.scan_status import ScanJob, ScanStatus
-from ..replies import read_reply
+from ..replies import read_reply, require
 from ..utils.scan_id import scan_id_segment
-from ..utils.url_validation import validate_url
+from ..utils.url_validation import validate_url, with_scheme
 
 
 class ScanOptions(TypedDict, total=False):
@@ -44,6 +48,10 @@ _FIELD_NAMES = {
     "port_scan": "portScan",
     "team_ids": "teamIds",
 }
+
+_LOGIN_METHODS = ("form", "header", "cookie")
+_MAX_BULK = 100
+_MAX_REVIEW = 50
 
 _SCANNER_NAMES = frozenset(
     [scanner.value for scanner in Scanner] + [f"active-probes:{probe}" for probe in ACTIVE_PROBES]
@@ -93,6 +101,85 @@ class ScanService:
         if urls is not None:
             payload["urls"] = [validate_url(page) for page in urls]
         return self._start("/scan/crawl", payload)
+
+    def bulk(
+        self,
+        urls: Sequence[str],
+        *,
+        public: bool | None = None,
+        team_ids: Sequence[int] | None = None,
+    ) -> dict[str, Any]:
+        """Queue a scan of each address, with the default scanners.
+
+        Args:
+            urls: 1 to 100 targets; your plan may allow fewer.
+
+        Returns:
+            The server's reply. Each entry of ``results`` has ``success`` and either
+            ``scanId``, to pass to wait(), or ``error``.
+        """
+        if isinstance(urls, str) or not 1 <= len(urls) <= _MAX_BULK:
+            raise ValueError(f"urls must be a list of 1 to {_MAX_BULK} addresses.")
+        payload: dict[str, Any] = {"urls": [with_scheme(url) for url in urls]}
+        if public is not None:
+            payload["isPublic"] = public
+        if team_ids is not None:
+            payload["teamIds"] = [*team_ids]
+        return read_reply(require("results", list), self._http.post("/scan/bulk", payload))
+
+    def authenticated(
+        self,
+        url: str,
+        auth: Mapping[str, Any],
+        scanners: Sequence[str] | None = None,
+        *,
+        public: bool | None = None,
+        team_ids: Sequence[int] | None = None,
+    ) -> ScanResult:
+        """Scan one address while signed in. Returns when the scan is done.
+
+        Args:
+            url: The target.
+            auth: How to sign in, sent to the server as given. ``method`` is ``form``
+                (``username``, ``password``), ``header`` (``headerValue``) or
+                ``cookie`` (``cookies``).
+            scanners: Scanner names to run; see Scanner.
+
+        Returns:
+            The result. ``incomplete`` says if the signed-in session was not kept.
+        """
+        if not isinstance(auth, Mapping) or auth.get("method") not in _LOGIN_METHODS:
+            raise ValueError(f"auth needs a method: one of {', '.join(_LOGIN_METHODS)}.")
+        options: ScanOptions = {}
+        if public is not None:
+            options["public"] = public
+        if team_ids is not None:
+            options["team_ids"] = team_ids
+        payload = _payload(with_scheme(url), scanners, options)
+        payload["auth"] = dict(auth)
+        reply = self._http.post("/scan/authenticated", payload, timeout=SLOW_REQUEST_TIMEOUT)
+        return read_reply(ScanResult.from_dict, reply)
+
+    def verify(self, scan_id: int | str) -> list[Finding]:
+        """Have the server's AI review a stored scan's findings.
+
+        A reviewed finding carries the verdict in ``raw`` (``aiVerdict``); one
+        without it was not reviewed.
+
+        Raises:
+            UnexpectedResponseError: If no finding got a verdict.
+        """
+        payload = {"scanHistoryId": scan_id}
+        reply = self._http.post("/scan/verify", payload, timeout=SLOW_REQUEST_TIMEOUT)
+        return read_reply(_reviewed, reply)
+
+    def verify_batch(self, url: str, findings: Sequence[Finding]) -> list[Finding]:
+        """Have the server's AI review up to 50 findings of one address."""
+        if not 1 <= len(findings) <= _MAX_REVIEW:
+            raise ValueError(f"findings must hold 1 to {_MAX_REVIEW} findings.")
+        payload = {"url": with_scheme(url), "findings": [item.raw for item in findings]}
+        reply = self._http.post("/scan/verify-batch", payload, timeout=SLOW_REQUEST_TIMEOUT)
+        return read_reply(_reviewed, reply)
 
     def status(self, scan_id: int | str) -> ScanStatus:
         """Ask where a scan stands. Asking does not use up any quota.
@@ -217,3 +304,15 @@ def _check_scanners(scanners: Sequence[str]) -> list[str]:
 def _confirm_cancelled(data: dict[str, Any]) -> None:
     if data["cancelled"] is not True:
         raise ValueError("cancelled")
+
+
+def _reviewed(data: dict[str, Any]) -> list[Finding]:
+    findings = [Finding.from_dict(item) for item in required_list(data, "findings")]
+    # A server without working AI hands the findings back untouched.
+    if findings and not any(item.raw.get("aiVerdict") for item in findings):
+        raise UnexpectedResponseError(
+            "The server returned no AI verdicts: its AI is not set up, failed, or had "
+            "nothing it could review.",
+            body=data,
+        )
+    return findings

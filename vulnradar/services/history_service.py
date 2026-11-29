@@ -3,13 +3,14 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from typing import Any
 
+from ..constants import SLOW_REQUEST_TIMEOUT
 from ..enums import ReportFormat
 from ..exceptions import NoResultError, UnexpectedResponseError
 from ..http import HTTPClient
 from ..models.crawl import parse_result
 from ..models.history import DeleteScanResult, HistoryList, HistoryScan, Report, ScanSettings
 from ..models.scan_result import ScanResult
-from ..replies import read_reply
+from ..replies import read_reply, require
 from ..utils.scan_id import scan_id_segment
 
 _PAGE_SIZE = 100  # the most the server returns at once
@@ -129,6 +130,21 @@ class HistoryService:
             raise ValueError("Nothing to change: give notes, public or team_ids.")
         reply = self._http.patch(_scan_path(scan_id), changes)
         return read_reply(ScanSettings.from_dict, reply)
+
+    def summary(self, scan_id: int | str, *, regenerate: bool = False) -> str:
+        """A short written summary of a scan by the server's AI.
+
+        Args:
+            scan_id: The numeric or the text id.
+            regenerate: Write it again instead of returning the stored one.
+        """
+        reply = self._http.post(
+            f"{_scan_path(scan_id)}/summary",
+            {},
+            params={"regenerate": "true"} if regenerate else None,
+            timeout=SLOW_REQUEST_TIMEOUT,
+        )
+        return read_reply(require("summary", str), reply)["summary"]  # type: ignore[no-any-return]
 
     def delete(self, scan_id: int | str) -> DeleteScanResult:
         """Delete one scan. The key needs the ``scan:delete`` permission.

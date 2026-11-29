@@ -26,3 +26,6 @@ ACTIVE_PROBES: tuple[str, ...] = (
     "http-methods",
     "x-forwarded-host",
 )
+
+# For the calls the server answers only when the work is done, which can take minutes.
+SLOW_REQUEST_TIMEOUT: float = 330.0

@@ -121,9 +121,17 @@ class HTTPClient:
         parent = self._config.base_url.rsplit("/", 1)[0]
         return _json(self._request("GET", parent + "/version"))
 
-    def post(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
+    def post(
+        self,
+        path: str,
+        json: dict[str, Any],
+        *,
+        params: dict[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
         """Send a JSON body to an API path. Never retried."""
-        return _json(self._request("POST", self._config.base_url + path, json=json))
+        url = self._config.base_url + path
+        return _json(self._request("POST", url, json=json, params=params, timeout=timeout))
 
     def patch(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
         """Change what an API path names. Never retried."""

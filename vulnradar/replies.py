@@ -22,3 +22,14 @@ def read_reply(model: Callable[[dict[str, Any]], T], data: dict[str, Any]) -> T:
         raise UnexpectedResponseError(
             f"The server's reply could not be read ({type(error).__name__}).", body=data
         ) from error
+
+
+def require(key: str, kind: type) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A reader for replies used as they are, which must still hold their main field."""
+
+    def check(data: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(data[key], kind):
+            raise TypeError(key)
+        return data
+
+    return check

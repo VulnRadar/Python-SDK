@@ -62,4 +62,8 @@ def _incomplete(data: dict[str, Any]) -> list[str]:
     # Servers before 4.0 count the checks that failed to run without listing them here.
     if (integer(data.get("checksErrored")) or 0) > 0 and "page-checks" not in areas:
         areas.append("page-checks")
+    # A login that failed or dropped out means signed-in pages were not all checked.
+    session = mapping(data.get("authReport")).get("status")
+    if session in ("lost", "failed") and "authenticated-session" not in areas:
+        areas.append("authenticated-session")
     return areas
