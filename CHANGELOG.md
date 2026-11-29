@@ -15,7 +15,10 @@ dates on PyPI (UTC).
 
 - Python 3.11 or newer is required.
 - `requests` 2.33.0 or newer is required, which leaves out PYSEC-2026-2275.
-- `Severity` is a `StrEnum`: `str(Severity.HIGH)` now gives `high`.
+- `Severity` is a `StrEnum`: `str()` and f-strings now give the value, such as
+  `high`.
+- `__version__` is read from the installed package, and is `unknown` when the
+  source is used without being installed.
 - The timestamp filled in when a reply has none is timezone-aware (UTC).
 - The README now says that no published release works with the current API.
 

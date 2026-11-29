@@ -1,5 +1,5 @@
-# Every update waits three days after its release before it is proposed, so a
-# bad release that is pulled quickly never reaches a pull request.
+# Every update waits at least three days after its release before it is
+# proposed, so a bad release that is pulled quickly never reaches a pull request.
 version: 2
 updates:
   - package-ecosystem: "uv"
@@ -8,7 +8,9 @@ updates:
       interval: "weekly"
       day: "monday"
     cooldown:
-      default-days: 3
+      # One day more than the lockfile's three, so a proposed release is always
+      # old enough to be locked.
+      default-days: 4
     commit-message:
       prefix: "build"
       include: "scope"
