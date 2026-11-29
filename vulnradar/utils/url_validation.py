@@ -29,7 +29,7 @@ def validate_url(url: str) -> str:
     try:
         parsed = urlparse(url)
     except ValueError:
-        raise InvalidURLError(url)
+        raise InvalidURLError(url) from None
 
     if parsed.scheme not in _SUPPORTED_SCHEMES:
         raise InvalidURLError(url)

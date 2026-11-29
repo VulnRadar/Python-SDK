@@ -1,56 +1,63 @@
+from importlib.metadata import PackageNotFoundError, version
+
 from .client import VulnRadar
 from .enums import Severity
 from .exceptions import (
-    VulnRadarError,
     AuthenticationError,
     BadRequestError,
     ForbiddenError,
+    InvalidURLError,
     NotFoundError,
     RateLimitError,
     ServerError,
-    InvalidURLError,
     UnprocessableEntityError,
+    VulnRadarError,
 )
 from .models import (
-    Finding,
-    Summary,
-    ScanResult,
-    HistoryScan,
-    HistoryList,
-    DeleteScanResult,
-    CrawlPage,
     CrawlInfo,
+    CrawlPage,
     CrawlResult,
+    DeleteScanResult,
     DiscoveryResult,
-    VersionInfo,
+    Finding,
     FindingType,
     FindingTypesResult,
+    HistoryList,
+    HistoryScan,
+    ScanResult,
+    Summary,
+    VersionInfo,
 )
 
-__version__ = "2.0.0b2"
+try:
+    __version__ = version("vulnradar")
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "unknown"
+del version
+
 __all__ = [
-    "VulnRadar",
-    "Severity",
-    "VulnRadarError",
     "AuthenticationError",
     "BadRequestError",
-    "ForbiddenError",
-    "NotFoundError",
-    "RateLimitError",
-    "ServerError",
-    "InvalidURLError",
-    "UnprocessableEntityError",
-    "Finding",
-    "Summary",
-    "ScanResult",
-    "HistoryScan",
-    "HistoryList",
-    "DeleteScanResult",
-    "CrawlPage",
     "CrawlInfo",
+    "CrawlPage",
     "CrawlResult",
+    "DeleteScanResult",
     "DiscoveryResult",
-    "VersionInfo",
+    "Finding",
     "FindingType",
     "FindingTypesResult",
+    "ForbiddenError",
+    "HistoryList",
+    "HistoryScan",
+    "InvalidURLError",
+    "NotFoundError",
+    "RateLimitError",
+    "ScanResult",
+    "ServerError",
+    "Severity",
+    "Summary",
+    "UnprocessableEntityError",
+    "VersionInfo",
+    "VulnRadar",
+    "VulnRadarError",
 ]

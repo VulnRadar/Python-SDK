@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Mapping
+from collections.abc import Mapping
+from contextlib import suppress
+from datetime import UTC, datetime
 
 from ..constants import (
     RATE_LIMIT_HEADER,
@@ -9,6 +10,8 @@ from ..constants import (
     RATE_LIMIT_RESET_HEADER,
 )
 from ..exceptions import RateLimitInfo
+
+__all__ = ["RateLimitInfo", "parse_rate_limit_headers"]
 
 
 def parse_rate_limit_headers(headers: Mapping[str, str]) -> RateLimitInfo | None:
@@ -34,12 +37,10 @@ def parse_rate_limit_headers(headers: Mapping[str, str]) -> RateLimitInfo | None
     resets_at: datetime | None = None
     if raw_reset is not None:
         try:
-            resets_at = datetime.fromtimestamp(int(raw_reset), tz=timezone.utc)
+            resets_at = datetime.fromtimestamp(int(raw_reset), tz=UTC)
         except (ValueError, OSError):
-            try:
+            with suppress(ValueError):
                 resets_at = datetime.fromisoformat(raw_reset.replace("Z", "+00:00"))
-            except ValueError:
-                pass
 
     return RateLimitInfo(
         limit=limit,

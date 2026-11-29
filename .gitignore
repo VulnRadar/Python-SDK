@@ -13,4 +13,9 @@ main.py
 test.txt
 test.py
 .env
-uv.lock
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage

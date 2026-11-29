@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from .findings import Finding
 from .summary import Summary
@@ -17,7 +18,7 @@ class CrawlPage:
     response_headers: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "CrawlPage":
+    def from_dict(cls, data: dict[str, Any]) -> CrawlPage:
         return cls(
             url=data.get("url", ""),
             findings=[Finding.from_dict(f) for f in data.get("findings", [])],
@@ -44,7 +45,7 @@ class CrawlResult:
     pages: list[CrawlPage] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "CrawlResult":
+    def from_dict(cls, data: dict[str, Any]) -> CrawlResult:
         crawl_data = data.get("crawl", {})
         pages = [CrawlPage.from_dict(p) for p in crawl_data.get("pages", [])]
         crawl = CrawlInfo(
@@ -63,7 +64,7 @@ class DiscoveryResult:
     total: int
 
     @classmethod
-    def from_dict(cls, data: dict) -> "DiscoveryResult":
+    def from_dict(cls, data: dict[str, Any]) -> DiscoveryResult:
         urls = data.get("urls", [])
         return cls(
             urls=urls,

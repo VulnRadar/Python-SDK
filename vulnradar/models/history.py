@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Any
 
 from .summary import Summary
 
@@ -21,9 +22,11 @@ class HistoryScan:
     tags: list[str]
 
     @classmethod
-    def from_dict(cls, data: dict) -> "HistoryScan":
+    def from_dict(cls, data: dict[str, Any]) -> HistoryScan:
         raw_ts = data.get("scanned_at", "")
-        scanned_at = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.utcnow()
+        scanned_at = (
+            datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.now(UTC)
+        )
 
         return cls(
             id=int(data.get("id", 0)),
@@ -45,7 +48,7 @@ class HistoryList:
     scans: list[HistoryScan] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "HistoryList":
+    def from_dict(cls, data: dict[str, Any]) -> HistoryList:
         return cls(
             scans=[HistoryScan.from_dict(s) for s in data.get("scans", [])],
         )
@@ -59,7 +62,7 @@ class DeleteScanResult:
     message: str
 
     @classmethod
-    def from_dict(cls, data: dict) -> "DeleteScanResult":
+    def from_dict(cls, data: dict[str, Any]) -> DeleteScanResult:
         success = bool(data.get("success", False))
         message = str(data.get("message", "")).strip()
         if success and not message:

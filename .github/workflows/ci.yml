@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Mondays: catches new advisories and breakage in a quiet repository.
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.13.10"
+
+jobs:
+  lint:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check --output-format github .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy
+
+  test:
+    name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      # The live tests are deselected by default and no token is provided.
+      - run: uv run --no-sync pytest --cov --cov-report=term
+
+  build:
+    name: Build and install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.11"
+      - run: uv sync --locked
+      - run: uv build
+      - run: uv run --no-sync twine check --strict dist/*
+      - name: Install the wheel with the oldest allowed dependencies
+        run: |
+          uv venv "$RUNNER_TEMP/wheel"
+          uv pip install --python "$RUNNER_TEMP/wheel" --resolution lowest-direct \
+            --requirement pyproject.toml
+          uv pip install --python "$RUNNER_TEMP/wheel" --no-deps dist/*.whl
+          uv pip check --python "$RUNNER_TEMP/wheel"
+          uv pip freeze --python "$RUNNER_TEMP/wheel" | grep -v '^vulnradar' \
+            > "$RUNNER_TEMP/oldest.txt"
+          cat "$RUNNER_TEMP/oldest.txt"
+          uv run --no-sync pip-audit --no-deps --disable-pip \
+            --requirement "$RUNNER_TEMP/oldest.txt"
+          cd "$RUNNER_TEMP"
+          # -W error: importing the package must not raise a deprecation warning.
+          wheel/bin/python -W error -c '
+          from pathlib import Path
+          import vulnradar
+          assert (Path(vulnradar.__file__).parent / "py.typed").is_file()
+          print(vulnradar.__version__)
+          '
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+      - run: uv sync --locked
+      - name: Check the locked packages for known vulnerabilities
+        run: |
+          uv export --locked --all-groups --no-emit-project \
+            --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt" > /dev/null
+          uv run --no-sync pip-audit --require-hashes --disable-pip \
+            --requirement "$RUNNER_TEMP/requirements.txt"
+
+  outdated:
+    name: Outdated packages
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+      - name: Report newer releases (older than three days)
+        run: |
+          set -o pipefail
+          {
+            echo '### Newer releases available'
+            echo '```'
+            uv lock --upgrade --dry-run 2>&1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: docker build --target gitleaks -t gitleaks .github/tools
+      - name: Scan the whole history
+        shell: bash
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo:ro" -w /repo \
+            gitleaks git --redact --no-banner --no-color --exit-code 1 --log-opts=--all \
+            2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
+          # gitleaks can exit 0 when git fails inside it, having scanned nothing.
+          grep -qE '[1-9][0-9]* commits scanned' "$RUNNER_TEMP/gitleaks.log"

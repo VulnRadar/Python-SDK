@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from ..enums import Severity
 
@@ -24,7 +25,7 @@ class FindingType:
             return Severity.INFO
 
     @classmethod
-    def from_dict(cls, data: dict) -> "FindingType":
+    def from_dict(cls, data: dict[str, Any]) -> FindingType:
         return cls(
             id=data.get("id", ""),
             type=data.get("type", ""),
@@ -32,7 +33,7 @@ class FindingType:
             category=data.get("category", ""),
             severity=cls._parse_severity(data.get("severity")),
         )
-    
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, FindingType):
             return NotImplemented
@@ -48,7 +49,7 @@ class FindingTypesResult:
     types: list[FindingType] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "FindingTypesResult":
+    def from_dict(cls, data: dict[str, Any]) -> FindingTypesResult:
         raw_types = data.get("types")
         if not isinstance(raw_types, list):
             raw_types = data.get("data", [])
