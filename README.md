@@ -30,7 +30,8 @@ VulnRadar scans web targets for security vulnerabilities, exposing findings cate
 pip install vulnradar
 ```
 
-Requires Python 3.10+.
+The releases on PyPI require Python 3.10 or newer. The code on `main` requires Python 3.11 or
+newer.
 
 ---
 
@@ -349,13 +350,27 @@ if discovery.total > 0:
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Make your changes with full type hints
-4. Run tests: `pytest`
-5. Submit a pull request
+Development uses [uv](https://docs.astral.sh/uv/). Fork the repository, create a branch, and
+before opening a pull request run:
 
-All contributions must pass lint and type checking.
+```bash
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+These tests never touch the network. The tests in `tests/live` call a real server, spend scan
+quota and delete the scans they create. Run them only on purpose, with a key in
+`VULNRADAR_TOKEN`:
+
+```bash
+uv run pytest -m live
+```
+
+`VULNRADAR_API_BASE` points them at another server and `VULNRADAR_TEST_URL` changes the scan
+target. Until the rebuild is finished they are expected to fail.
 
 ---
 
