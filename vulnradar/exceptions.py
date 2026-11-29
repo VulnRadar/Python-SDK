@@ -1,65 +1,108 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
+
+from .enums import RateLimitKind
 
 
 class VulnRadarError(Exception):
-    """Base exception for all VulnRadar SDK errors."""
+    """Base exception for all VulnRadar SDK errors.
 
-    def __init__(self, message: str, status_code: int | None = None) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status_code = status_code
+    Attributes:
+        message: What went wrong, as text.
+        status_code: The HTTP status, if the server answered.
+        code: The server's own error code, if it sent one.
+        request_id: The server's id for the request, useful when reporting a problem.
+        retry_after: Seconds the server asked the caller to wait.
+        body: The server's error reply, for fields without an attribute of their own.
+    """
+
+    default_message = "The VulnRadar request failed."
+    default_status: int | None = None
+
+    def __init__(
+        self,
+        message: str | None = None,
+        status_code: int | None = None,
+        *,
+        code: str | None = None,
+        request_id: str | None = None,
+        retry_after: float | None = None,
+        body: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.message = message or self.default_message
+        super().__init__(self.message)
+        self.status_code = status_code if status_code is not None else self.default_status
+        self.code = code
+        self.request_id = request_id
+        self.retry_after = retry_after
+        self.body: dict[str, Any] = dict(body or {})
 
 
 class AuthenticationError(VulnRadarError):
     """Raised when the API key is invalid or missing."""
 
-    def __init__(self, message: str = "Invalid or missing API key.") -> None:
-        super().__init__(message, status_code=401)
+    default_message = "Invalid or missing API key."
+    default_status = 401
 
 
 class BadRequestError(VulnRadarError):
     """Raised when the API rejects the request due to invalid parameters."""
 
-    def __init__(self, message: str = "Bad request. Check your parameters.") -> None:
-        super().__init__(message, status_code=400)
-
-
-class NotFoundError(VulnRadarError):
-    """Raised when the requested resource does not exist."""
-
-    def __init__(self, message: str = "Resource not found.") -> None:
-        super().__init__(message, status_code=404)
+    default_message = "Bad request. Check your parameters."
+    default_status = 400
 
 
 class ForbiddenError(VulnRadarError):
     """Raised when access to a resource is forbidden."""
 
-    def __init__(
-        self, message: str = "You do not have permission to access this resource."
-    ) -> None:
-        super().__init__(message, status_code=403)
+    default_message = "You do not have permission to access this resource."
+    default_status = 403
+
+
+class NotFoundError(VulnRadarError):
+    """Raised when the requested resource does not exist."""
+
+    default_message = "Resource not found."
+    default_status = 404
 
 
 class UnprocessableEntityError(VulnRadarError):
     """Raised when a target is unreachable or request cannot be processed."""
 
-    def __init__(self, message: str = "The request could not be processed.") -> None:
-        super().__init__(message, status_code=422)
+    default_message = "The request could not be processed."
+    default_status = 422
 
 
 class RateLimitError(VulnRadarError):
-    """Raised when the API rate limit is exceeded."""
+    """Raised when a rate limit or quota is exceeded.
+
+    ``kind`` says which one. ``retry_after`` and the limit figures are set only
+    when the server sends them.
+    """
+
+    default_message = "Rate limit exceeded. Please wait before retrying."
+    default_status = 429
 
     def __init__(
         self,
-        message: str = "Rate limit exceeded. Please wait before retrying.",
+        message: str | None = None,
         rate_limit: RateLimitInfo | None = None,
+        *,
+        kind: RateLimitKind = RateLimitKind.OTHER,
+        code: str | None = None,
+        request_id: str | None = None,
+        retry_after: float | None = None,
+        body: Mapping[str, Any] | None = None,
     ) -> None:
-        super().__init__(message, status_code=429)
+        super().__init__(
+            message, code=code, request_id=request_id, retry_after=retry_after, body=body
+        )
         self.rate_limit = rate_limit
+        self.kind = kind
 
     @property
     def limit(self) -> int | None:
@@ -81,10 +124,29 @@ class RateLimitError(VulnRadarError):
 class ServerError(VulnRadarError):
     """Raised when the API returns a 5xx server error."""
 
-    def __init__(
-        self, message: str = "An internal server error occurred.", status_code: int = 500
-    ) -> None:
-        super().__init__(message, status_code=status_code)
+    default_message = "An internal server error occurred."
+    default_status = 500
+
+
+class NetworkError(VulnRadarError):
+    """Raised when no complete reply arrived."""
+
+    default_message = "Could not reach the server."
+
+
+class RequestTimeoutError(NetworkError):
+    """Raised when the server did not answer in time.
+
+    A request that changes something may still have been carried out.
+    """
+
+    default_message = "The server did not answer in time."
+
+
+class UnexpectedResponseError(VulnRadarError):
+    """Raised when a reply cannot be understood, including any redirect."""
+
+    default_message = "The server's reply could not be understood."
 
 
 class InvalidURLError(VulnRadarError):
@@ -100,9 +162,9 @@ class InvalidURLError(VulnRadarError):
 
 @dataclass(frozen=True)
 class RateLimitInfo:
-    """Rate limit metadata exposed through RateLimitError."""
+    """Rate limit figures exposed through RateLimitError. Unknown ones are None."""
 
-    limit: int
-    used: int
-    remaining: int
+    limit: int | None
+    used: int | None
+    remaining: int | None
     resets_at: datetime | None

@@ -50,7 +50,7 @@ class HistoryList:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryList:
         return cls(
-            scans=[HistoryScan.from_dict(s) for s in data.get("scans", [])],
+            scans=[HistoryScan.from_dict(s) for s in data["scans"]],
         )
 
 
@@ -63,7 +63,7 @@ class DeleteScanResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DeleteScanResult:
-        success = bool(data.get("success", False))
+        success = bool(data["success"])
         message = str(data.get("message", "")).strip()
         if success and not message:
             message = "Scan deleted successfully"

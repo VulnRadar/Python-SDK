@@ -27,7 +27,7 @@ class ScanResult:
             return None
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             return None
 
     @classmethod
@@ -41,8 +41,8 @@ class ScanResult:
             url=data.get("url", ""),
             scanned_at=scanned_at,
             duration=float(data.get("duration", 0.0)),
-            findings=[Finding.from_dict(f) for f in data.get("findings", [])],
-            summary=Summary.from_dict(data.get("summary", {})),
+            findings=[Finding.from_dict(f) for f in data["findings"]],
+            summary=Summary.of_finished_scan(data["summary"]),
             response_headers=data.get("responseHeaders", {}),
             scan_history_id=cls._parse_int(data.get("scanHistoryId")),
             notes=data.get("notes"),

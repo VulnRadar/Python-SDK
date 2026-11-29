@@ -9,16 +9,13 @@ from tests.fake import FakeTransport
 from vulnradar import InvalidURLError, Severity, VulnRadar
 
 
-def test_requests_carry_the_key_and_json_content_type(
-    client: VulnRadar, transport: FakeTransport
-) -> None:
+def test_requests_carry_the_key(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body={"scans": []})
 
     client.history.list()
 
     headers = transport.sent[0].headers
     assert headers["Authorization"] == "Bearer test-key"
-    assert headers["Content-Type"] == "application/json"
 
 
 def test_version_is_read_from_the_unversioned_path(
@@ -49,19 +46,20 @@ def test_scan_posts_the_target_and_chosen_scanners(
     scanners: list[str] | None,
     expected: dict[str, object],
 ) -> None:
-    transport.reply()
+    transport.reply(body={"url": "https://example.com", "findings": [], "summary": {"total": 0}})
 
     client.scan("https://example.com", scanners=scanners)
 
     assert transport.sent[0].method == "POST"
     assert transport.sent[0].url == f"{BASE_URL}/scan"
     assert transport.sent_json() == expected
+    assert transport.sent[0].headers["Content-Type"] == "application/json"
 
 
 def test_crawl_posts_the_target_and_extra_pages(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply()
+    transport.reply(body={"crawl": {"pages": []}})
 
     client.scan_crawl("https://example.com", urls=["https://example.com/login"])
 
@@ -85,6 +83,7 @@ def test_discover_posts_the_target(client: VulnRadar, transport: FakeTransport) 
 def test_history_get_and_delete_address_one_scan(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
+    transport.reply(body={"url": "https://example.com", "findings": [], "summary": {"total": 0}})
     transport.reply(body={"success": True})
 
     client.history.get(123)

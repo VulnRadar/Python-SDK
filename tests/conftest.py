@@ -40,7 +40,7 @@ def transport() -> FakeTransport:
 
 @pytest.fixture
 def client(transport: FakeTransport) -> VulnRadar:
-    sdk = VulnRadar(api_key="test-key", base_url=BASE_URL, retries=3)
+    sdk = VulnRadar(api_key="test-key", base_url=BASE_URL, retries=2)
     sdk._config.retry_backoff = 0
     sdk._http._session.trust_env = False
     sdk._http._session.mount("https://", transport)

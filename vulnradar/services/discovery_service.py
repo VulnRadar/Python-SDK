@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ..http import HTTPClient
 from ..models.crawl import DiscoveryResult
+from ..replies import read_reply
 from ..utils.url_validation import validate_url
 
 
@@ -26,4 +27,4 @@ class DiscoveryService:
         """
         validate_url(url)
         data = self._http.post("/scan/crawl/discover", {"url": url})
-        return DiscoveryResult.from_dict(data)
+        return read_reply(DiscoveryResult.from_dict, data)

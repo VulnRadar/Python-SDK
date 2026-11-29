@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ..http import HTTPClient
 from ..models.finding_types import FindingTypesResult
+from ..replies import read_reply
 
 
 class MetadataService:
@@ -20,4 +21,4 @@ class MetadataService:
             A FindingTypesResult containing all finding type definitions.
         """
         data = self._http.get("/finding-types")
-        return FindingTypesResult.from_dict(data)
+        return read_reply(FindingTypesResult.from_dict, data)

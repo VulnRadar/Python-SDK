@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ..http import HTTPClient
 from ..models.crawl import CrawlResult
+from ..replies import read_scan_reply
 from ..utils.url_validation import validate_url
 
 
@@ -31,4 +32,4 @@ class CrawlService:
         if urls is not None:
             payload["urls"] = urls
         data = self._http.post("/scan/crawl", payload)
-        return CrawlResult.from_dict(data)
+        return read_scan_reply(CrawlResult.from_dict, data)

@@ -52,7 +52,7 @@ class FindingTypesResult:
     def from_dict(cls, data: dict[str, Any]) -> FindingTypesResult:
         raw_types = data.get("types")
         if not isinstance(raw_types, list):
-            raw_types = data.get("data", [])
+            raw_types = data["data"]
         types = [FindingType.from_dict(t) for t in raw_types]
         return cls(
             version=data.get("version", ""),

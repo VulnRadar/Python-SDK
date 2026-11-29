@@ -1,93 +1,102 @@
 from __future__ import annotations
 
+import platform
+import re
 import time
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
-from requests import Response, Session
+from requests import PreparedRequest, Response, Session
+from requests.auth import AuthBase
 
+from ._version import __version__
 from .config import VulnRadarConfig
+from .constants import MAX_RETRY_WAIT
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
     ForbiddenError,
+    NetworkError,
     NotFoundError,
     RateLimitError,
+    RequestTimeoutError,
     ServerError,
+    UnexpectedResponseError,
     UnprocessableEntityError,
     VulnRadarError,
 )
-from .utils.rate_limit import RateLimitInfo, parse_rate_limit_headers
+from .utils.rate_limit import parse_rate_limit, parse_retry_after, rate_limit_kind
+
+_ERROR_BY_STATUS: dict[int, type[VulnRadarError]] = {
+    400: BadRequestError,
+    401: AuthenticationError,
+    403: ForbiddenError,
+    404: NotFoundError,
+    422: UnprocessableEntityError,
+}
+
+# What reading a reply as JSON can raise; the last one for absurdly deep nesting.
+_BAD_JSON = (ValueError, RecursionError)
+
+# The server records this per key and accepts only these characters.
+_CLIENT_NAME = re.sub(r"[^A-Za-z0-9._/-]", "-", f"python-sdk/{__version__}")[:64]
+
+
+class _BearerAuth(AuthBase):
+    """Adds the key to a request.
+
+    Set as the session's auth so that a .netrc entry cannot replace the header.
+    """
+
+    def __init__(self, api_key: str) -> None:
+        self._api_key = api_key
+
+    def __call__(self, request: PreparedRequest) -> PreparedRequest:
+        request.headers["Authorization"] = f"Bearer {self._api_key}"
+        return request
 
 
 class HTTPClient:
-    """Low-level HTTP client that wraps requests with auth, retries, and error handling."""
+    """Sends requests with the key, retries reads and turns failures into exceptions."""
 
     def __init__(self, config: VulnRadarConfig) -> None:
         self._config = config
         self._session = Session()
+        self._session.auth = _BearerAuth(config.api_key)
         self._session.headers.update(
             {
-                "Authorization": f"Bearer {config.api_key}",
-                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": (
+                    f"vulnradar-python/{__version__} python/{platform.python_version()}"
+                ),
+                "x-vulnradar-client": _CLIENT_NAME,
             }
         )
+        if urlsplit(config.base_url).scheme == "http":
+            # Plain http is for this computer only. A proxy from the environment
+            # would receive the request, key and all, unencrypted.
+            self._session.trust_env = False
 
-    def get(self, path: str, *, versioned: bool = True) -> dict[str, Any]:
-        """Perform an authenticated GET request.
+    def get(self, path: str) -> dict[str, Any]:
+        """Read from an API path such as '/history'."""
+        return self._request("GET", self._config.base_url + path)
 
-        Args:
-            path: The API path (e.g. '/history').
-            versioned: If False, uses the unversioned base URL for paths like /api/version.
+    def get_version(self) -> dict[str, Any]:
+        """Read the version endpoint, which sits beside the versioned API.
 
-        Returns:
-            Parsed JSON response as a dict.
+        For a base address ending in '/api/v3' this is '/api/version'.
         """
-        url = (self._config.base_url if versioned else self._base_origin()) + path
-        return self._request("GET", url)
-
-    def get_unversioned(self, path: str) -> dict[str, Any]:
-        """Perform a GET request against an unversioned endpoint.
-
-        The path is appended directly to the domain root (no /api/v2 prefix).
-
-        Args:
-            path: Full path from domain root (e.g. '/api/version').
-
-        Returns:
-            Parsed JSON response as a dict.
-        """
-        return self._request("GET", self._base_origin() + path)
+        parent = self._config.base_url.rsplit("/", 1)[0]
+        return self._request("GET", parent + "/version")
 
     def post(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
-        """Perform an authenticated POST request.
-
-        Args:
-            path: The API path (e.g. '/scan').
-            json: Request body as a dict.
-
-        Returns:
-            Parsed JSON response as a dict.
-        """
-        url = self._config.base_url + path
-        return self._request("POST", url, json=json)
+        """Send a JSON body to an API path. Never retried."""
+        return self._request("POST", self._config.base_url + path, json=json)
 
     def delete(self, path: str) -> dict[str, Any]:
-        """Perform an authenticated DELETE request.
-
-        Args:
-            path: The API path (e.g. '/history/123').
-
-        Returns:
-            Parsed JSON response as a dict.
-        """
-        url = self._config.base_url + path
-        return self._request("DELETE", url)
-
-    def _base_origin(self) -> str:
-        parsed = urlsplit(self._config.base_url)
-        return f"{parsed.scheme}://{parsed.netloc}"
+        """Delete what an API path names. Never retried."""
+        return self._request("DELETE", self._config.base_url + path)
 
     def _request(
         self,
@@ -95,90 +104,118 @@ class HTTPClient:
         url: str,
         json: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        last_exc: Exception | None = None
-
-        for attempt in range(max(1, self._config.retries)):
+        # Only reads are repeated: sending a scan twice runs it, and counts it, twice.
+        attempts = 1 + (self._config.retries if method == "GET" else 0)
+        attempt = 1
+        while True:
             try:
-                response = self._session.request(
-                    method,
-                    url,
-                    json=json,
-                    timeout=self._config.timeout,
-                )
-                self._raise_for_status(response)
+                return self._send(method, url, json)
+            except (NetworkError, ServerError) as error:
+                wait = error.retry_after
+                if wait is None:
+                    wait = self._config.retry_backoff * 2 ** (attempt - 1)
+                if attempt >= attempts or wait > MAX_RETRY_WAIT:
+                    raise
+            time.sleep(wait)
+            attempt += 1
 
-                if response.status_code == 204:
-                    return {}
-
-                if not response.content or not response.content.strip():
-                    return {}
-
-                try:
-                    data: dict[str, Any] = response.json()
-                except ValueError:
-                    return {}
-                return data
-            except RateLimitError:
-                raise
-            except (AuthenticationError, BadRequestError, NotFoundError):
-                raise
-            except ServerError as exc:
-                last_exc = exc
-                if attempt < self._config.retries - 1:
-                    time.sleep(self._config.retry_backoff * (2**attempt))
-            except requests.exceptions.Timeout:
-                last_exc = VulnRadarError(f"Request timed out after {self._config.timeout}s.")
-                if attempt < self._config.retries - 1:
-                    time.sleep(self._config.retry_backoff * (2**attempt))
-            except requests.exceptions.ConnectionError as exc:
-                last_exc = VulnRadarError(f"Connection error: {exc}")
-                if attempt < self._config.retries - 1:
-                    time.sleep(self._config.retry_backoff * (2**attempt))
-
-        raise last_exc or VulnRadarError("Request failed after retries.")
-
-    def _raise_for_status(self, response: Response) -> None:
-        status = response.status_code
-        if status < 400:
-            # Detect redirect-to-login: response is 2xx but content is HTML (not JSON)
-            content_type = response.headers.get("Content-Type", "")
-            if "text/html" in content_type:
-                raise AuthenticationError(
-                    "API returned an HTML login page instead of JSON. "
-                    "The Authorization header may not be accepted for this endpoint."
-                )
-            return
-
+    def _send(self, method: str, url: str, json: dict[str, Any] | None) -> dict[str, Any]:
         try:
-            body = response.json()
-            message = body.get("message") or body.get("error") or response.text
-        except Exception:
-            message = response.text
-
-        if status == 400:
-            raise BadRequestError(message)
-        elif status == 401:
-            raise AuthenticationError(message)
-        elif status == 404:
-            raise NotFoundError(message)
-        elif status == 403:
-            raise ForbiddenError(message)
-        elif status == 422:
-            raise UnprocessableEntityError(message)
-        elif status == 429:
-            rate_limit = parse_rate_limit_headers(response.headers)
-            rl_info = (
-                RateLimitInfo(
-                    limit=rate_limit.limit,
-                    used=rate_limit.used,
-                    remaining=rate_limit.remaining,
-                    resets_at=rate_limit.resets_at,
-                )
-                if rate_limit
-                else None
+            response = self._session.request(
+                method,
+                url,
+                json=json,
+                timeout=self._config.timeout,
+                # A redirect could carry the key somewhere it was never meant to go.
+                allow_redirects=False,
             )
-            raise RateLimitError(message, rate_limit=rl_info)
-        elif status >= 500:
-            raise ServerError(message, status_code=status)
+        except requests.exceptions.RequestException as error:
+            failure = self._network_failure(method, error)
         else:
-            raise VulnRadarError(message, status_code=status)
+            return _read(response)
+        # Raised outside the except block so the requests error is not attached
+        # to it: that error holds the request, and the request holds the key.
+        raise failure
+
+    def _network_failure(
+        self, method: str, error: requests.exceptions.RequestException
+    ) -> NetworkError:
+        name = type(error).__name__
+        if not isinstance(error, requests.exceptions.Timeout):
+            return NetworkError(f"The request did not complete ({name}).")
+        message = f"No answer within {self._config.timeout} seconds ({name})."
+        if method != "GET":
+            message += " The request may still have been carried out."
+        return RequestTimeoutError(message)
+
+
+def _read(response: Response) -> dict[str, Any]:
+    """Return the JSON object of a successful reply, or raise."""
+    status = response.status_code
+    if status >= 400:
+        raise _error(response)
+
+    request_id = response.headers.get("x-request-id")
+
+    def unreadable(message: str) -> UnexpectedResponseError:
+        return UnexpectedResponseError(message, status, request_id=request_id)
+
+    if status >= 300:
+        location = response.headers.get("Location", "")[:200]
+        raise unreadable(
+            f"The server redirected the request to '{location}'. Redirects are not "
+            "followed, so that the key stays where it was sent. Check base_url."
+        )
+    if "text/html" in response.headers.get("Content-Type", "").lower():
+        raise unreadable("The server answered with a web page instead of data. Check base_url.")
+    try:
+        data = response.json()
+    except _BAD_JSON:
+        raise unreadable("The server's reply was empty or was not JSON.") from None
+    if not isinstance(data, dict):
+        raise unreadable("The server's reply was not a JSON object.")
+    return data
+
+
+def _error(response: Response) -> VulnRadarError:
+    """Build the exception for a reply with an error status."""
+    status = response.status_code
+    try:
+        parsed = response.json()
+    except _BAD_JSON:
+        parsed = None
+    body: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
+
+    error = body.get("error")
+    if isinstance(error, dict):
+        error = error.get("message")
+    message = _first_text(error, body.get("message"))
+    message = message or f"The server answered with status {status}."
+    code = _first_text(body.get("code"), body.get("statusCode"))
+    request_id = _first_text(body.get("requestId"), response.headers.get("x-request-id"))
+    retry_after = parse_retry_after(response.headers.get("Retry-After"))
+
+    if status == 429:
+        rate_limit = parse_rate_limit(response.headers, body)
+        return RateLimitError(
+            message,
+            rate_limit,
+            kind=rate_limit_kind(code, rate_limit, retry_after),
+            code=code,
+            request_id=request_id,
+            retry_after=retry_after,
+            body=body,
+        )
+    error_type = ServerError if status >= 500 else _ERROR_BY_STATUS.get(status, VulnRadarError)
+    return error_type(
+        message,
+        status,
+        code=code,
+        request_id=request_id,
+        retry_after=retry_after,
+        body=body,
+    )
+
+
+def _first_text(*values: object) -> str | None:
+    return next((value for value in values if isinstance(value, str) and value.strip()), None)
