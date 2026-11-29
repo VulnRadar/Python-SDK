@@ -16,6 +16,8 @@ from vulnradar import (
     VulnRadar,
 )
 
+pytestmark = pytest.mark.live
+
 
 def _assert_summary(summary: Any) -> None:
     assert hasattr(summary, "critical")
@@ -140,10 +142,14 @@ def test_endpoint_scan_crawl_discover(discovered_urls: DiscoveryResult, target_u
 
     if discovered_urls.urls:
         assert any(url.startswith("http") for url in discovered_urls.urls)
-        assert any(target_url.split("//", 1)[1].split("/", 1)[0] in url for url in discovered_urls.urls)
+        assert any(
+            target_url.split("//", 1)[1].split("/", 1)[0] in url for url in discovered_urls.urls
+        )
 
 
-def test_endpoint_scan_crawl(client: VulnRadar, target_url: str, discovered_urls: DiscoveryResult) -> None:
+def test_endpoint_scan_crawl(
+    client: VulnRadar, target_url: str, discovered_urls: DiscoveryResult
+) -> None:
     if not discovered_urls.urls:
         pytest.skip("no discovered URLs")
 
@@ -163,7 +169,9 @@ def test_endpoint_scan_crawl(client: VulnRadar, target_url: str, discovered_urls
         assert isinstance(page.findings, list)
 
 
-def test_endpoint_history_delete(client: VulnRadar, target_url: str, created_scan_ids: list[int]) -> None:
+def test_endpoint_history_delete(
+    client: VulnRadar, target_url: str, created_scan_ids: list[int]
+) -> None:
     created = client.scan(target_url, scanners=["headers"])
     assert created.scan_history_id is not None
     created_scan_ids.append(created.scan_history_id)

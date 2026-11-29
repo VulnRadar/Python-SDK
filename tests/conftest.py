@@ -1,52 +1,39 @@
 from __future__ import annotations
 
-import os
-from typing import Iterator
+import socket
+from typing import Any, NoReturn
 
 import pytest
-from dotenv import load_dotenv
 
+from tests.fake import FakeTransport
 from vulnradar import VulnRadar
 
-
-@pytest.fixture(scope="session", autouse=True)
-def load_env() -> None:
-    load_dotenv(override=False)
+# A made-up address, so these tests do not depend on which API version is current.
+BASE_URL = "https://api.example.test/api/vtest"
 
 
-@pytest.fixture(scope="session")
-def api_key(load_env: None) -> str:
-    key = (
-        os.getenv("VULNRADAR_API_KEY")
-        or os.getenv("API_KEY")
-        or os.getenv("VULNRADAR_KEY")
-    )
-    if not key:
-        pytest.fail("VULNRADAR_API_KEY is missing. Set it in .env or environment variables.")
-    return key
+@pytest.fixture(autouse=True)
+def block_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that reaches for the network, unless it is marked live."""
+    if request.node.get_closest_marker("live"):
+        return
+
+    def refuse(*args: Any, **kwargs: Any) -> NoReturn:
+        raise RuntimeError("an offline test tried to open a network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-@pytest.fixture(scope="session")
-def target_url() -> str:
-    return os.getenv("VULNRADAR_TEST_URL", "https://example.com")
+@pytest.fixture
+def transport() -> FakeTransport:
+    return FakeTransport()
 
 
-@pytest.fixture(scope="session")
-def client(api_key: str) -> VulnRadar:
-    return VulnRadar(api_key=api_key, timeout=90)
-
-
-@pytest.fixture(scope="session")
-def created_scan_ids() -> list[int]:
-    return []
-
-
-@pytest.fixture(scope="session", autouse=True)
-def cleanup_created_scans(client: VulnRadar, created_scan_ids: list[int]) -> Iterator[None]:
-    yield
-
-    for scan_id in list(dict.fromkeys(created_scan_ids)):
-        try:
-            client.history.delete(scan_id)
-        except Exception:
-            pass
+@pytest.fixture
+def client(transport: FakeTransport) -> VulnRadar:
+    sdk = VulnRadar(api_key="test-key", base_url=BASE_URL, retries=3)
+    sdk._config.retry_backoff = 0
+    sdk._http._session.trust_env = False
+    sdk._http._session.mount("https://", transport)
+    return sdk
