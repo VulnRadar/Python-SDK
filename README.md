@@ -9,10 +9,8 @@ A Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API.
 > the console, so avoid it. Until a new release is out, call the
 > [v3 API](https://vulnradar.dev/docs/api) directly.
 >
-> The code on `main` calls the v3 API and runs scans and crawls, but `history.list()`
-> cannot yet read the current reply. This page describes `main`, apart from the sections
-> on listing history, finding types and the version check, which still describe the old
-> releases.
+> The code on `main` calls the v3 API, and this page describes it. It has not been
+> released yet.
 
 ---
 
@@ -127,8 +125,9 @@ if result.incomplete:
 A scan without findings is not necessarily clean: check `result.incomplete`, which lists
 what was not checked. `page-checks` means some checks failed to run, and
 `crawl-pages-not-scanned` means a crawl left pages out, for example when your quota ran
-out. Findings your account marked as false positives are
-included, with `finding.suppressed` set.
+out. Servers before 4.0 report failed checks for single scans only, not for the pages of a
+crawl. Findings your account marked as false positives are included, with
+`finding.suppressed` set.
 
 Scanner names are checked before anything is sent, because some servers accept a misspelt
 one and then check nothing. The other options are `capture_screenshot`, `port_scan` (needs
@@ -220,33 +219,92 @@ for url in discovery.urls:
 
 ## Scan History
 
-### List Recent Scans
+GitHub repository scans are not part of this history.
+
+### List scans
 
 ```python
-history = client.history.list()
+page = client.history.list(limit=20, query="example.com")
 
-for scan in history.scans:
-    print(scan.id, scan.url, scan.scanned_at)
-    print(f"  Findings: {scan.findings_count}")
+print(f"{page.matched} scans match")
+for scan in page.scans:
+    if scan.summary is None:
+        print(scan.id, scan.url, scan.status)
+    else:
+        print(scan.id, scan.url, f"{scan.summary.total} findings")
 ```
 
-### Get a Specific Scan
+`summary` and `findings_count` are `None` for a scan that is still running or failed, so it
+never looks like a scan without findings. A finished scan can still be partial: the list
+does not say so on servers before 4.0, so check `incomplete` on `history.get()` before
+calling a scan clean. Servers before 4.0 also keep each page of a crawl as its own scan
+without that information, so a page that could not be fetched reads as clean.
+
+`iterate()` goes through every page for you; each page uses one request of your key's
+quota. A scan that finishes while you iterate can be missed.
 
 ```python
-result = client.history.get(123)
+for scan in client.history.iterate(tag="nginx"):
+    print(scan.id, scan.url, scan.scanned_at)
+```
+
+### Read one scan
+
+```python
+result = client.history.get(123)  # the numeric or the text id
 
 print(result.url)
 for finding in result.findings:
     print(finding.title, finding.severity)
 ```
 
-### Delete a Scan
+A crawl comes back as a `CrawlResult`. A scan that is still running or failed raises
+`NoResultError`.
+
+### Download a report
 
 ```python
-deleted = client.history.delete(123)
-print(deleted.success)
-print(deleted.message)
+from pathlib import Path
+
+from vulnradar import ReportFormat
+
+report = client.history.report(123, ReportFormat.PDF)
+
+Path("report.pdf").write_bytes(report.content)
+if report.incomplete:
+    print("Not everything was checked:", report.incomplete)
 ```
+
+A report takes two requests: the scan is read first, and one that is still running or
+failed raises `NoResultError`, because the server's report of it would list no findings.
+
+The formats are `JSON`, `SARIF`, `PDF`, `MARKDOWN`, `COMPLIANCE` and `CSV`.
+`include_suppressed` keeps findings marked as false positives, and `apply_triage` applies
+your triage.
+
+### Change or delete
+
+```python
+client.history.update(123, notes="Checked", public=False)
+
+client.history.delete(123)
+client.history.delete_all(confirm=True)  # every scan, and it cannot be undone
+```
+
+Deleting needs a key with the `scan:delete` permission, which new keys do not have.
+
+---
+
+## Account
+
+```python
+account = client.me()
+
+print(account.plan, account.scopes, account.quota)
+```
+
+`scopes` and `quota` are `None` on servers before 4.0. This is a cheap way to test a key.
+`client.metadata.plan_limits()` returns every plan's limits as the server publishes them.
 
 ---
 
@@ -257,7 +315,6 @@ Retrieve the full catalog of supported finding types:
 ```python
 catalog = client.metadata.finding_types()
 
-print(f"Version: {catalog.version}")
 print(f"Total types: {catalog.count}")
 
 for ft in catalog.types:
@@ -272,7 +329,7 @@ for ft in catalog.types:
 info = client.version()
 
 print(info.current)
-print(info.latest)
+print(info.latest)  # None if the server could not find out
 print(info.engine)
 print(info.status)
 ```
@@ -327,6 +384,7 @@ Every error has `message`, `status_code`, `code` (the server's error code), `req
 | `NetworkError` | none | No complete reply arrived |
 | `RequestTimeoutError` | none | A `NetworkError`: no answer in time. A change may still have happened |
 | `UnexpectedResponseError` | any | A redirect, or a reply that cannot be understood |
+| `NoResultError` | none | An `UnexpectedResponseError`: a stored scan has no result |
 | `ScanFailedError` | none | A scan failed or was cancelled |
 | `ScanTimeoutError` | none | A scan did not finish in the time allowed |
 | `InvalidURLError` | none | A target failed the check made before sending |

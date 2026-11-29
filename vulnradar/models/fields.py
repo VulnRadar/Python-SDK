@@ -6,6 +6,8 @@ import math
 from datetime import datetime
 from typing import Any
 
+from ..enums import Severity
+
 
 def text(value: object) -> str | None:
     return value if isinstance(value, str) else None
@@ -42,6 +44,28 @@ def timestamp(value: object) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def counts(value: object) -> dict[str, int]:
+    """Names with a whole number each; anything else is left out."""
+    pairs = ((name, integer(number)) for name, number in mapping(value).items())
+    return {name: number for name, number in pairs if number is not None}
+
+
+def severity(value: object) -> Severity:
+    # An unfamiliar value must not be filed under a harmless level.
+    try:
+        return Severity(str(value).strip().lower())
+    except ValueError:
+        return Severity.UNKNOWN
+
+
+def tags(value: object) -> list[str]:
+    """Tag names, whether sent as text or as objects with a ``tag``."""
+    if not isinstance(value, list):
+        return []
+    names = (item.get("tag") if isinstance(item, dict) else item for item in value)
+    return [name for name in names if isinstance(name, str)]
 
 
 def required_list(data: dict[str, Any], key: str) -> list[Any]:

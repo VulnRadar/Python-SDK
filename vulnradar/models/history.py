@@ -1,56 +1,93 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
+from email.message import Message
 from typing import Any
 
+from .fields import integer, required_list, tags, text, timestamp
 from .summary import Summary
 
 
 @dataclass
 class HistoryScan:
-    """A scan entry from the scan history list."""
+    """One scan in the history list.
 
-    id: int
+    ``summary`` and ``findings_count`` are None unless the scan has a result, so
+    that a pending or failed scan never reads as one without findings.
+    """
+
+    id: str
+    """The text id. history.get() takes it; scans.status() needs 4.0 or later."""
     url: str
-    summary: Summary
-    findings_count: int
-    duration: float
-    scanned_at: datetime
-    source: str
-    notes: str | None
+    status: str
+    summary: Summary | None
+    findings_count: int | None
+    duration_ms: int | None
+    scanned_at: datetime | None
+    source: str | None
     tags: list[str]
+    incomplete: bool | None
+    """Whether part of the scan is missing. None if the server does not say."""
+    error: str | None
+    """Why the scan failed, from servers that say."""
+    raw: dict[str, Any] = field(repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryScan:
-        raw_ts = data.get("scanned_at", "")
-        scanned_at = (
-            datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.now(UTC)
+        scan_id = data["id"]
+        if type(scan_id) not in (str, int):
+            raise TypeError("id")
+        status = text(data.get("status")) or ""
+        summary = data.get("summary")
+        has_result = (
+            status in ("", "completed") and isinstance(summary, dict) and "total" in summary
         )
-
+        incomplete = data.get("incomplete")
         return cls(
-            id=int(data.get("id", 0)),
-            url=data.get("url", ""),
-            summary=Summary.from_dict(data.get("summary", {})),
-            findings_count=int(data.get("findings_count", 0)),
-            duration=float(data.get("duration", 0.0)),
-            scanned_at=scanned_at,
-            source=data.get("source", ""),
-            notes=data.get("notes"),
-            tags=data.get("tags", []),
+            id=str(scan_id),
+            url=text(data.get("url")) or "",
+            status=status,
+            summary=Summary.from_dict(data["summary"]) if has_result else None,
+            findings_count=integer(data.get("findings_count")) if has_result else None,
+            duration_ms=integer(data.get("duration")),
+            scanned_at=timestamp(data.get("scanned_at")),
+            source=text(data.get("source")),
+            tags=tags(data.get("tags")),
+            incomplete=incomplete if isinstance(incomplete, bool) else None,
+            error=text(data.get("error_message")),
+            raw=data,
         )
 
 
 @dataclass
 class HistoryList:
-    """Paginated list of scan history entries."""
+    """One page of scan history, newest first."""
 
-    scans: list[HistoryScan] = field(default_factory=list)
+    scans: list[HistoryScan]
+    total: int
+    """Scans in the account's history."""
+    matched: int
+    """Scans that match the search."""
+    limit: int
+    offset: int
+    truncated: bool
+    """True if there are more matching scans after this page."""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryList:
+        scans = [HistoryScan.from_dict(item) for item in required_list(data, "scans")]
+        total = integer(data.get("total"))
+        matched = integer(data.get("matched"))
+        limit = integer(data.get("limit"))
         return cls(
-            scans=[HistoryScan.from_dict(s) for s in data["scans"]],
+            scans=scans,
+            total=len(scans) if total is None else total,
+            matched=len(scans) if matched is None else matched,
+            limit=len(scans) if limit is None else limit,
+            offset=integer(data.get("offset")) or 0,
+            truncated=data.get("truncated") is True,
         )
 
 
@@ -63,7 +100,9 @@ class DeleteScanResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DeleteScanResult:
-        success = bool(data["success"])
+        success = data["success"]
+        if not isinstance(success, bool):
+            raise TypeError("success")
         message = str(data.get("message", "")).strip()
         if success and not message:
             message = "Scan deleted successfully"
@@ -71,3 +110,47 @@ class DeleteScanResult:
             success=success,
             message=message,
         )
+
+
+@dataclass
+class ScanSettings:
+    """What can be changed about a stored scan, as it now stands."""
+
+    notes: str | None
+    is_public: bool
+    team_ids: list[int]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ScanSettings:
+        is_public = data["isPublic"]
+        if not isinstance(is_public, bool):
+            raise TypeError("isPublic")
+        return cls(
+            notes=text(data.get("notes")),
+            is_public=is_public,
+            team_ids=required_list(data, "teamIds"),
+        )
+
+
+@dataclass
+class Report:
+    """A downloaded report."""
+
+    content: bytes = field(repr=False)
+    content_type: str
+    filename: str | None
+    """The name the server suggests, if it is a plain file name."""
+    incomplete: list[str]
+    """What the scan did not check. The report itself may not say."""
+
+    @classmethod
+    def from_headers(
+        cls, content: bytes, headers: Mapping[str, str], incomplete: list[str]
+    ) -> Report:
+        message = Message()
+        message["content-disposition"] = headers.get("Content-Disposition", "")
+        name = message.get_filename()
+        # Never hand back something that could write outside the chosen folder.
+        if name and (name in (".", "..") or not name.isprintable() or set(name) & set("/\\:")):
+            name = None
+        return cls(content, headers.get("Content-Type", ""), name or None, incomplete)

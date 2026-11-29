@@ -1,12 +1,13 @@
 from ._version import __version__ as __version__
 from .client import VulnRadar
-from .enums import RateLimitKind, Scanner, ScanState, Severity
+from .enums import RateLimitKind, ReportFormat, Scanner, ScanState, Severity
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
     ForbiddenError,
     InvalidURLError,
     NetworkError,
+    NoResultError,
     NotFoundError,
     RateLimitError,
     RateLimitInfo,
@@ -19,6 +20,7 @@ from .exceptions import (
     VulnRadarError,
 )
 from .models import (
+    Account,
     CrawlPage,
     CrawlResult,
     DeleteScanResult,
@@ -28,8 +30,10 @@ from .models import (
     FindingTypesResult,
     HistoryList,
     HistoryScan,
+    Report,
     ScanJob,
     ScanResult,
+    ScanSettings,
     ScanStatus,
     Summary,
     VersionInfo,
@@ -37,6 +41,7 @@ from .models import (
 from .services.scan_service import ScanOptions
 
 __all__ = [
+    "Account",
     "AuthenticationError",
     "BadRequestError",
     "CrawlPage",
@@ -51,15 +56,19 @@ __all__ = [
     "HistoryScan",
     "InvalidURLError",
     "NetworkError",
+    "NoResultError",
     "NotFoundError",
     "RateLimitError",
     "RateLimitInfo",
     "RateLimitKind",
+    "Report",
+    "ReportFormat",
     "RequestTimeoutError",
     "ScanFailedError",
     "ScanJob",
     "ScanOptions",
     "ScanResult",
+    "ScanSettings",
     "ScanState",
     "ScanStatus",
     "ScanTimeoutError",

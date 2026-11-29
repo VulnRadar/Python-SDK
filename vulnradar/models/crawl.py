@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .fields import integer, objects, required_list, text
+from .fields import integer, mapping, objects, required_list, text
 from .findings import Finding
 from .scan_result import ScanResult
 from .summary import Summary
@@ -68,6 +68,12 @@ class CrawlResult(ScanResult):
             "pages_skipped": skipped,
             "pages_unreachable": unreachable,
         }
+
+
+def parse_result(data: dict[str, Any]) -> ScanResult:
+    """A CrawlResult if the finished scan was a crawl, otherwise a ScanResult."""
+    crawled = bool(mapping(data.get("crawl")))
+    return CrawlResult.from_dict(data) if crawled else ScanResult.from_dict(data)
 
 
 @dataclass

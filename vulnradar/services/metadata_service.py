@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from ..http import HTTPClient
 from ..models.finding_types import FindingTypesResult
 from ..replies import read_reply
@@ -22,3 +24,7 @@ class MetadataService:
         """
         data = self._http.get("/finding-types")
         return read_reply(FindingTypesResult.from_dict, data)
+
+    def plan_limits(self) -> dict[str, Any]:
+        """Every plan's limits, as the server publishes them. No key is needed."""
+        return self._http.get("/billing/plan-limits")

@@ -7,6 +7,7 @@ import pytest
 from vulnradar import (
     CrawlResult,
     NotFoundError,
+    ReportFormat,
     ScanFailedError,
     Scanner,
     ScanResult,
@@ -44,6 +45,14 @@ def test_version(client: VulnRadar) -> None:
     assert result.engine
 
 
+def test_the_key_has_an_account(client: VulnRadar) -> None:
+    assert client.me().user_id > 0
+
+
+def test_plan_limits(client: VulnRadar) -> None:
+    assert client.metadata.plan_limits()
+
+
 def test_finding_types(client: VulnRadar) -> None:
     catalog = client.metadata.finding_types()
 
@@ -63,6 +72,22 @@ def test_a_finished_scan_is_in_the_history(client: VulnRadar, finished_scan: Sca
 
     assert stored.scan_history_id == finished_scan.scan_history_id
     assert stored.summary.total == finished_scan.summary.total
+
+
+def test_a_finished_scan_is_listed(client: VulnRadar, finished_scan: ScanResult) -> None:
+    page = client.history.list(limit=20)
+
+    listed = {scan.id: scan for scan in page.scans}
+    assert finished_scan.public_id in listed
+    assert listed[finished_scan.public_id].summary is not None
+
+
+def test_a_report_can_be_downloaded(client: VulnRadar, finished_scan: ScanResult) -> None:
+    assert finished_scan.scan_history_id is not None
+
+    report = client.history.report(finished_scan.scan_history_id, ReportFormat.JSON)
+
+    assert report.content.startswith(b"{")
 
 
 def test_discover_urls(client: VulnRadar, target_url: str) -> None:

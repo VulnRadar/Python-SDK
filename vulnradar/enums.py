@@ -61,3 +61,14 @@ class RateLimitKind(StrEnum):
     """Too many bulk requests."""
     OTHER = "other"
     """A short-term limit, or one the server did not name."""
+
+
+class ReportFormat(StrEnum):
+    """What a scan report can be downloaded as."""
+
+    JSON = "json"
+    SARIF = "sarif"
+    PDF = "pdf"
+    MARKDOWN = "md"
+    COMPLIANCE = "compliance"
+    CSV = "csv"

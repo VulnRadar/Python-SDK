@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..enums import Severity
-from .fields import mapping, objects, strings, text
+from .fields import mapping, objects, severity, strings, text
 
 
 @dataclass
@@ -37,7 +37,7 @@ class Finding:
         return cls(
             id=text(data.get("id")) or "",
             title=text(data.get("title")) or "",
-            severity=_severity(data.get("severity")),
+            severity=severity(data.get("severity")),
             description=text(data.get("description")) or "",
             category=text(data.get("category")),
             evidence=text(data.get("evidence")),
@@ -50,11 +50,3 @@ class Finding:
             remediation_status=text(mapping(data.get("remediation")).get("status")),
             raw=data,
         )
-
-
-def _severity(value: object) -> Severity:
-    # An unfamiliar value must not be filed under a harmless level.
-    try:
-        return Severity(str(value).strip().lower())
-    except ValueError:
-        return Severity.UNKNOWN

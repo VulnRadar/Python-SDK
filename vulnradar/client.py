@@ -15,6 +15,7 @@ from .constants import (
 )
 from .exceptions import UnexpectedResponseError
 from .http import HTTPClient
+from .models.account import Account
 from .models.crawl import CrawlResult, DiscoveryResult
 from .models.scan_result import ScanResult
 from .models.version import VersionInfo
@@ -164,6 +165,10 @@ class VulnRadar:
             A DiscoveryResult with a list of discovered URLs.
         """
         return self._discovery_service.discover_urls(url)
+
+    def me(self) -> Account:
+        """The account the API key belongs to. A good way to test a key."""
+        return read_reply(Account.from_dict, self._http.get("/auth/me"))
 
     def version(self) -> VersionInfo:
         """Retrieve the current API version and engine status.

@@ -25,6 +25,15 @@ dates on PyPI (UTC).
 - Results keep the server's whole reply in `raw`, and have `public_id`,
   `incomplete` and `tags`. Findings have their category, evidence, fix steps,
   `suppressed` and `remediation_status` among other details.
+- History can be searched, paged and iterated, and scans changed, deleted all at
+  once or downloaded as reports: `history.iterate()`, `update()`,
+  `delete_all()` and `report()`, with `ScanSettings`, `Report` and
+  `ReportFormat`.
+- `client.me()` returns the `Account` behind the key, and
+  `metadata.plan_limits()` the published plan limits.
+- `NoResultError` for a stored scan that is still running or failed, raised by
+  `history.get()` and `history.report()`. A `Report` says what the scan did not
+  check in `incomplete`.
 
 ### Changed
 
@@ -41,6 +50,18 @@ dates on PyPI (UTC).
   `crawl-pages-not-scanned` when a crawl left pages out, for servers that do not
   say so themselves.
 - Summary counts that are not numbers are an error.
+- `history.list()` takes keyword arguments and returns `total`, `matched`,
+  `limit`, `offset` and `truncated` beside the scans.
+- `HistoryScan.id` is the text id, `duration` is `duration_ms`, `tags` are
+  names, `scanned_at` may be `None`, and `summary` and `findings_count` are
+  `None` without a result. `notes` is gone: the list does not send it.
+- `history.get()` returns a `CrawlResult` for a crawl.
+- `FindingTypesResult` has `categories` instead of `version`, and
+  `FindingType` has `description`, cannot be changed and compares all its fields.
+- `VersionInfo.latest` and `engine` may be `None`, `status` is `unknown` when
+  missing, and it also has `release_url`, `api` and `raw`.
+- `HistoryList` and `FindingTypesResult` have no default values, and a delete
+  reply must say `true` or `false`.
 - An unfamiliar severity is `Severity.UNKNOWN`, not `info`.
 - Targets without a scheme, with punycode or underscore host names, or using any
   scheme the server knows are no longer rejected.
@@ -62,7 +83,6 @@ dates on PyPI (UTC).
   `high`.
 - `__version__` is read from the installed package, and is `unknown` when the
   source is used without being installed.
-- The timestamp filled in when a history entry has none is timezone-aware (UTC).
 - The README now says that no published release works with the current API.
 
 ### Removed
@@ -79,7 +99,10 @@ dates on PyPI (UTC).
 - Network failures, unreadable replies and odd rate limit headers raise SDK
   errors instead of other exceptions.
 - The version address keeps the path prefix of a self-hosted `base_url`.
-- `history.get()` sets `scan_history_id`.
+- `history.get()` sets `scan_history_id`, and a cut-short crawl read from
+  history is marked incomplete.
+- `history.list()` reads the server's replies, and finding types are no longer
+  equal just because one field matches.
 
 ### Security
 

@@ -107,3 +107,76 @@ def crawl(version: str = "3.9.2") -> dict[str, Any]:
     return completed(
         version, crawl=details, findings=[finding("medium")], summary=summary(medium=1)
     )
+
+
+def history_row(scan_id: str = "a" * 32, status: str = "completed", **extra: Any) -> dict[str, Any]:
+    """A row of the history list. Rows use snake_case, unlike the rest of the API."""
+    done = status == "completed"
+    return {
+        "id": scan_id,
+        "url": "https://example.com",
+        "summary": summary(high=1) if done else {},
+        "findings_count": 1 if done else 0,
+        "duration": 8450 if done else 0,
+        "scanned_at": "2026-11-28T12:00:00.000Z",
+        "source": "api",
+        "status": status,
+        "tags": [{"tag": "nginx", "source": "auto"}],
+        **extra,
+    }
+
+
+def history_page(
+    *rows: dict[str, Any], offset: int = 0, matched: int | None = None
+) -> dict[str, Any]:
+    matched = offset + len(rows) if matched is None else matched
+    return {
+        "scans": list(rows),
+        "total": matched,
+        "matched": matched,
+        "q": None,
+        "tag": None,
+        "limit": 100,
+        "offset": offset,
+        "maxLimit": 100,
+        "truncated": offset + len(rows) < matched,
+    }
+
+
+def history_entry(**extra: Any) -> dict[str, Any]:
+    """One scan read back from history. Its numeric id is called ``id``."""
+    body = result(**extra)
+    del body["scanHistoryId"], body["scanPublicId"]
+    return {"id": 4711, "notes": "", "userId": 7, "isPublic": False, "teamIds": [], **body}
+
+
+def account(version: str = "3.9.2") -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "userId": 7,
+        "email": "owner@example.com",
+        "name": "Sam",
+        "plan": "pro_supporter",
+        "role": "user",
+        "totpEnabled": True,
+        "twoFactorMethod": "app",
+        "avatarUrl": None,
+        "scansPrivateByDefault": True,
+        "bulkScanUrls": 25,
+    }
+    if version == "4.0.0":
+        body["key"] = {"id": 3, "name": "ci", "scopes": ["scan:read", "scan:write"]}
+        body["quota"] = {"scans": {"limit": 150, "used": 2}, "requests": None}
+    return body
+
+
+def finding_types() -> dict[str, Any]:
+    row = {
+        "id": "hsts-missing",
+        "type": "header-missing",
+        "title": "Missing HSTS",
+        "category": "headers",
+        "severity": "high",
+        "description": "No Strict-Transport-Security header.",
+    }
+    other = row | {"id": "csp-missing", "title": "Missing CSP", "severity": "medium"}
+    return {"success": True, "count": 2, "categories": {"headers": 2}, "data": [row, other]}
