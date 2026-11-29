@@ -130,7 +130,7 @@ def test_findings_can_be_reviewed_by_scan(client: VulnRadar, transport: FakeTran
 
 def test_findings_can_be_reviewed_on_their_own(client: VulnRadar, transport: FakeTransport) -> None:
     finding = Finding.from_dict(samples.finding())
-    transport.reply(body={"findings": [samples.finding("low")]})
+    transport.reply(body={"findings": [samples.finding("low", aiVerdict="possible_fp")]})
 
     reviewed = client.scans.verify_batch("https://example.com", [finding])
 
@@ -255,3 +255,20 @@ def test_a_progress_id_cannot_change_the_address(
         client.discovery.subdomain_progress("../keys")
 
     assert transport.sent == []
+
+
+@pytest.mark.parametrize("call", ["verify", "verify batch"])
+@pytest.mark.parametrize("extra", [{}, {"ai": {"configured": False, "verdicts": 0}}])
+def test_a_review_that_never_ran_is_not_a_pass(
+    client: VulnRadar, transport: FakeTransport, call: str, extra: dict[str, object]
+) -> None:
+    transport.reply(body={"success": True, "findings": [samples.finding()], **extra})
+
+    with pytest.raises(UnexpectedResponseError, match="no AI verdicts"):
+        CALLS[call](client)
+
+
+def test_a_scan_with_nothing_to_review(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body={"success": True, "findings": []})
+
+    assert client.scans.verify(4711) == []

@@ -18,6 +18,7 @@ from ..exceptions import (
     ScanFailedError,
     ScanTimeoutError,
     ServerError,
+    UnexpectedResponseError,
     VulnRadarError,
 )
 from ..http import HTTPClient
@@ -162,11 +163,15 @@ class ScanService:
     def verify(self, scan_id: int | str) -> list[Finding]:
         """Have the server's AI review a stored scan's findings.
 
-        Each returned finding carries the verdict in ``raw`` (``aiVerdict``).
+        A reviewed finding carries the verdict in ``raw`` (``aiVerdict``); one
+        without it was not reviewed.
+
+        Raises:
+            UnexpectedResponseError: If no finding got a verdict.
         """
         payload = {"scanHistoryId": scan_id}
         reply = self._http.post("/scan/verify", payload, timeout=SLOW_REQUEST_TIMEOUT)
-        return read_reply(_findings, reply)
+        return read_reply(_reviewed, reply)
 
     def verify_batch(self, url: str, findings: Sequence[Finding]) -> list[Finding]:
         """Have the server's AI review up to 50 findings of one address."""
@@ -174,7 +179,7 @@ class ScanService:
             raise ValueError(f"findings must hold 1 to {_MAX_REVIEW} findings.")
         payload = {"url": with_scheme(url), "findings": [item.raw for item in findings]}
         reply = self._http.post("/scan/verify-batch", payload, timeout=SLOW_REQUEST_TIMEOUT)
-        return read_reply(_findings, reply)
+        return read_reply(_reviewed, reply)
 
     def status(self, scan_id: int | str) -> ScanStatus:
         """Ask where a scan stands. Asking does not use up any quota.
@@ -301,5 +306,13 @@ def _confirm_cancelled(data: dict[str, Any]) -> None:
         raise ValueError("cancelled")
 
 
-def _findings(data: dict[str, Any]) -> list[Finding]:
-    return [Finding.from_dict(item) for item in required_list(data, "findings")]
+def _reviewed(data: dict[str, Any]) -> list[Finding]:
+    findings = [Finding.from_dict(item) for item in required_list(data, "findings")]
+    # A server without working AI hands the findings back untouched.
+    if findings and not any(item.raw.get("aiVerdict") for item in findings):
+        raise UnexpectedResponseError(
+            "The server returned no AI verdicts: its AI is not set up, failed, or had "
+            "nothing it could review.",
+            body=data,
+        )
+    return findings

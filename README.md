@@ -232,7 +232,8 @@ result = client.scans.authenticated(
 )
 print(result.summary.total, result.incomplete)
 
-names = client.discovery.subdomains("example.com")["subdomains"]
+found = client.discovery.subdomains("example.com")["subdomains"]
+names = [entry["subdomain"] for entry in found]
 verdict = client.reputation("example.com")
 demo = client.demo_scan("example.com")  # a few per day per network address
 ```
@@ -243,7 +244,8 @@ with `headerValue`, or `cookie` with `cookies` as a list of `name` and `value`. 
 session was lost, `result.incomplete` includes `authenticated-session`.
 
 `bulk()`, `subdomains()` and `reputation()` return the server's reply as a dictionary.
-A reputation that is not `known` does not mean a host is safe.
+A reputation that is not `known` does not mean a host is safe. Servers before 4.0 do not
+say in a signed-in or demo scan's reply when some checks failed to run.
 
 With the server's AI turned on, you can review findings and summarise a scan:
 
@@ -251,6 +253,9 @@ With the server's AI turned on, you can review findings and summarise a scan:
 reviewed = client.scans.verify(123)
 text = client.history.summary(123)
 ```
+
+A reviewed finding has `raw["aiVerdict"]`. If none got a verdict, the call raises
+`UnexpectedResponseError` instead of returning findings that look approved.
 
 ---
 

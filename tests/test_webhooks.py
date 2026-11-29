@@ -55,6 +55,7 @@ def test_genuine_deliveries_are_accepted(headers: dict[str, str]) -> None:
         {"X-VulnRadar-Signature-V2": "t=,v1="},
         {"X-VulnRadar-Signature-V2": f"t={'9' * 5000},v1=00"},
         {"X-VulnRadar-Signature-V2": "nonsense"},
+        {"X-VulnRadar-Signature": "sha256=\udcff"},
         v2(NOW - 301),
         v2(NOW + 301),
         # A bad timestamped signature is not rescued by the older one.
@@ -79,3 +80,9 @@ def test_a_timestamp_can_be_insisted_on() -> None:
 def test_an_empty_secret_is_a_mistake() -> None:
     with pytest.raises(ValueError, match="secret"):
         verify_webhook("", BODY, v1())
+
+
+@pytest.mark.parametrize("tolerance", [float("nan"), float("inf"), -1.0])
+def test_a_tolerance_that_would_accept_any_age_is_refused(tolerance: float) -> None:
+    with pytest.raises(ValueError, match="tolerance"):
+        verify_webhook(SECRET, BODY, v2(NOW - 10_000), tolerance=tolerance)

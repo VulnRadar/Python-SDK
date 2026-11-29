@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import time
 from collections.abc import Mapping
 
@@ -35,10 +36,12 @@ def verify_webhook(
         True only if the signature matches.
 
     Raises:
-        ValueError: If the secret is empty.
+        ValueError: If the secret is empty or the tolerance is not a usable number.
     """
     if not secret:
         raise ValueError("The webhook secret is empty.")
+    if not (math.isfinite(tolerance) and tolerance >= 0):
+        raise ValueError("tolerance must be a number of seconds, zero or more.")
     sent = {name.lower(): value for name, value in headers.items()}
     timed = sent.get("x-vulnradar-signature-v2")
     if timed is not None:
@@ -58,4 +61,5 @@ def verify_webhook(
 
 def _matches(secret: str, signed: bytes, signature: str) -> bool:
     expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected.encode(), signature.encode())
+    # Headers can hold anything, including text that plain encoding refuses.
+    return hmac.compare_digest(expected.encode(), signature.encode("utf-8", "surrogatepass"))
