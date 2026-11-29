@@ -17,8 +17,9 @@ using VulnRadar, under its [Terms of Service](https://vulnradar.dev/legal/terms)
 
 ## What this library sends
 
-It talks only to the API address you configure, `https://vulnradar.dev/api/v3` unless you
-change it. It sends your API key, what you pass to a call (such as the target and any
+It talks only to the server of the API address you configure,
+`https://vulnradar.dev/api/v3` unless you change it (`client.version()` reads
+`/api/version` on the same server). It sends your API key, what you pass to a call (such as the target and any
 login details), and two headers naming the library: a `User-Agent` with the library and
 Python versions, and `x-vulnradar-client` with the library version, which servers from
 4.0 record against the key. It has no analytics or other telemetry.

@@ -41,7 +41,7 @@ jobs:
           version=$(uv version --short)
           [ "$TAG" = "v$version" ] ||
             { echo "::error::tag $TAG does not match version $version"; exit 1; }
-          grep -q "^## ${version//./\\.}\( \|$\)" CHANGELOG.md ||
+          grep -qE "^## ${version//./[.]}( |$)" CHANGELOG.md ||
             { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
       - run: uv sync --locked
       - run: uv run --no-sync ruff check .

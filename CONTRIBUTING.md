@@ -52,10 +52,15 @@ target. Crawls need several scans of quota.
 
 ## Releasing
 
-Once, on PyPI, an owner of the `vulnradar` project adds a trusted publisher: GitHub
-owner `VulnRadar`, repository `Python-SDK`, workflow `release.yml`, environment `pypi`.
-Protecting the `pypi` environment in the repository settings with a required reviewer is
-recommended.
+Once, before the first release:
+
+- In the repository settings, give the `pypi` environment a required reviewer and allow
+  deployments from tags matching `v*` only, and add a tag ruleset so that only
+  maintainers can create such tags. This is required: the checks in the workflow come from
+  the tagged commit, so only these settings stop someone with write access from releasing
+  other code.
+- On PyPI, an owner of the `vulnradar` project adds a trusted publisher: GitHub owner
+  `VulnRadar`, repository `Python-SDK`, workflow `release.yml`, environment `pypi`.
 
 For each release:
 
