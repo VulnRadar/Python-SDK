@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+from collections.abc import Iterator
 from typing import Any, NoReturn
 
 import pytest
@@ -12,17 +13,24 @@ from vulnradar import VulnRadar
 BASE_URL = "https://api.example.test/api/vtest"
 
 
-@pytest.fixture(autouse=True)
-def block_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail any test that reaches for the network, unless it is marked live."""
-    if request.node.get_closest_marker("live"):
+@pytest.fixture(scope="session", autouse=True)
+def block_network(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail anything that reaches for the network, unless live tests were selected.
+
+    It covers the whole session, so fixtures of any scope are blocked too.
+    """
+    if any(item.get_closest_marker("live") for item in request.session.items):
+        yield
         return
 
     def refuse(*args: Any, **kwargs: Any) -> NoReturn:
         raise RuntimeError("an offline test tried to open a network connection")
 
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    with pytest.MonkeyPatch.context() as patch:
+        for method in ("connect", "connect_ex", "sendto"):
+            patch.setattr(socket.socket, method, refuse)
+        patch.setattr(socket, "getaddrinfo", refuse)
+        yield
 
 
 @pytest.fixture

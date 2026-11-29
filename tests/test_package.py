@@ -25,7 +25,8 @@ def test_the_changelog_covers_the_version() -> None:
     assert f"## {project_version()}" in changelog
 
 
-def test_the_typing_marker_ships_with_the_package() -> None:
+def test_the_package_has_its_typing_marker() -> None:
+    # That the built wheel carries it is checked by the build workflow.
     assert (Path(vulnradar.__file__).parent / "py.typed").is_file()
 
 
