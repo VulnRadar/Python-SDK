@@ -4,7 +4,7 @@ from collections.abc import Iterator, Sequence
 from typing import Any
 
 from ..enums import ReportFormat
-from ..exceptions import NoResultError
+from ..exceptions import NoResultError, UnexpectedResponseError
 from ..http import HTTPClient
 from ..models.crawl import parse_result
 from ..models.history import DeleteScanResult, HistoryList, HistoryScan, Report, ScanSettings
@@ -53,19 +53,31 @@ class HistoryService:
     def iterate(self, *, query: str | None = None, tag: str | None = None) -> Iterator[HistoryScan]:
         """Every matching scan, newest first, fetching pages as they are needed.
 
-        Each page uses one request of the key's quota. Deleting scans while
-        iterating moves the pages, so collect them first.
+        Each page uses one request of the key's quota. The server orders scans by
+        when they finished, so one that finishes, or is deleted, while you iterate
+        can move to another page and be missed.
+
+        Raises:
+            UnexpectedResponseError: If the server keeps sending the same page.
         """
         offset = 0
         seen: set[str] = set()
         while True:
             page = self.list(limit=_PAGE_SIZE, offset=offset, query=query, tag=tag)
-            for scan in page.scans:
-                # A scan made in the meantime pushes one onto the next page again.
-                if scan.id not in seen:
-                    seen.add(scan.id)
-                    yield scan
-            if not page.truncated or not page.scans:
+            if not page.scans:
+                return
+            # A scan made in the meantime pushes one onto the next page again.
+            new = [scan for scan in page.scans if scan.id not in seen]
+            if page.offset != offset or not new:
+                # Carrying on would spend the key's quota on one page for ever.
+                raise UnexpectedResponseError(
+                    f"The server is not moving through the history (asked for scans from {offset})."
+                )
+            for scan in new:
+                seen.add(scan.id)
+                yield scan
+            # A full page means there may be more, whatever the server's count says.
+            if not page.truncated and len(page.scans) < page.limit:
                 return
             offset += len(page.scans)
 
@@ -105,7 +117,8 @@ class HistoryService:
         """
         changes: dict[str, Any] = {}
         if notes is not None:
-            if len(notes) > _MAX_NOTES:  # the server would cut them without saying so
+            # The server cuts longer notes without saying so, counting as JavaScript does.
+            if len(notes.encode("utf-16-le", "surrogatepass")) // 2 > _MAX_NOTES:
                 raise ValueError(f"notes can be at most {_MAX_NOTES} characters.")
             changes["notes"] = notes
         if public is not None:
@@ -149,21 +162,32 @@ class HistoryService:
         include_suppressed: bool = False,
         apply_triage: bool = False,
     ) -> Report:
-        """Download a report of a past scan.
+        """Download a report of a finished scan.
+
+        The scan is read first, using a second request of the key's quota: the
+        server also makes reports of scans that are running or failed, and those
+        list no findings.
 
         Args:
             scan_id: The numeric or the text id.
             format: A ReportFormat.
             include_suppressed: Keep findings marked as false positives.
             apply_triage: Apply your triage of the findings.
+
+        Returns:
+            The report. Check its ``incomplete`` before calling the scan clean.
+
+        Raises:
+            NoResultError: If the scan is still running or failed.
         """
         params = {"format": ReportFormat(format).value}
         if include_suppressed:
             params["includeSuppressed"] = "true"
         if apply_triage:
             params["applyTriage"] = "true"
+        incomplete = self.get(scan_id).incomplete
         content, headers = self._http.get_file(f"{_scan_path(scan_id)}/report", params=params)
-        return Report.from_headers(content, headers)
+        return Report.from_headers(content, headers, incomplete)
 
 
 def _message(data: dict[str, Any]) -> str:

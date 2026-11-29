@@ -97,3 +97,17 @@ def test_newer_servers_list_their_api_versions(client: VulnRadar, transport: Fak
     transport.reply(body={"current": "4.0.0", "api": api})
 
     assert client.version().api == api
+
+
+def test_a_key_without_listed_scopes_is_not_shown_as_having_none(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body=samples.account("4.0.0") | {"key": {"id": 3, "scopes": None}})
+
+    assert client.me().scopes is None
+
+
+def test_category_counts_are_numbers(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body=samples.finding_types() | {"categories": {"headers": 2, "dns": "many"}})
+
+    assert client.metadata.finding_types().categories == {"headers": 2}

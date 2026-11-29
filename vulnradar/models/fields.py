@@ -46,6 +46,12 @@ def timestamp(value: object) -> datetime | None:
         return None
 
 
+def counts(value: object) -> dict[str, int]:
+    """Names with a whole number each; anything else is left out."""
+    pairs = ((name, integer(number)) for name, number in mapping(value).items())
+    return {name: number for name, number in pairs if number is not None}
+
+
 def severity(value: object) -> Severity:
     # An unfamiliar value must not be filed under a harmless level.
     try:

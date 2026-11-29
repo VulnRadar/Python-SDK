@@ -235,8 +235,13 @@ for scan in page.scans:
 ```
 
 `summary` and `findings_count` are `None` for a scan that is still running or failed, so it
-never looks like a scan without findings. `iterate()` goes through every page for you; each
-page uses one request of your key's quota.
+never looks like a scan without findings. A finished scan can still be partial: the list
+does not say so on servers before 4.0, so check `incomplete` on `history.get()` before
+calling a scan clean. Servers before 4.0 also keep each page of a crawl as its own scan
+without that information, so a page that could not be fetched reads as clean.
+
+`iterate()` goes through every page for you; each page uses one request of your key's
+quota. A scan that finishes while you iterate can be missed.
 
 ```python
 for scan in client.history.iterate(tag="nginx"):
@@ -266,7 +271,12 @@ from vulnradar import ReportFormat
 report = client.history.report(123, ReportFormat.PDF)
 
 Path("report.pdf").write_bytes(report.content)
+if report.incomplete:
+    print("Not everything was checked:", report.incomplete)
 ```
+
+A report takes two requests: the scan is read first, and one that is still running or
+failed raises `NoResultError`, because the server's report of it would list no findings.
 
 The formats are `JSON`, `SARIF`, `PDF`, `MARKDOWN`, `COMPLIANCE` and `CSV`.
 `include_suppressed` keeps findings marked as false positives, and `apply_triage` applies

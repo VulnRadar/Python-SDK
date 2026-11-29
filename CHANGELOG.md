@@ -31,7 +31,9 @@ dates on PyPI (UTC).
   `ReportFormat`.
 - `client.me()` returns the `Account` behind the key, and
   `metadata.plan_limits()` the published plan limits.
-- `NoResultError` for a stored scan that is still running or failed.
+- `NoResultError` for a stored scan that is still running or failed, raised by
+  `history.get()` and `history.report()`. A `Report` says what the scan did not
+  check in `incomplete`.
 
 ### Changed
 
@@ -56,8 +58,10 @@ dates on PyPI (UTC).
 - `history.get()` returns a `CrawlResult` for a crawl.
 - `FindingTypesResult` has `categories` instead of `version`, and
   `FindingType` has `description`, cannot be changed and compares all its fields.
-- `VersionInfo.latest` and `engine` may be `None`; it also has `release_url`,
-  `api` and `raw`.
+- `VersionInfo.latest` and `engine` may be `None`, `status` is `unknown` when
+  missing, and it also has `release_url`, `api` and `raw`.
+- `HistoryList` and `FindingTypesResult` have no default values, and a delete
+  reply must say `true` or `false`.
 - An unfamiliar severity is `Severity.UNKNOWN`, not `info`.
 - Targets without a scheme, with punycode or underscore host names, or using any
   scheme the server knows are no longer rejected.

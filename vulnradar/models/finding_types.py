@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..enums import Severity
-from .fields import integer, mapping, required_list, severity, text
+from .fields import counts, integer, required_list, severity, text
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,6 @@ class FindingTypesResult:
         count = integer(data.get("count"))
         return cls(
             count=len(types) if count is None else count,
-            categories=mapping(data.get("categories")),
+            categories=counts(data.get("categories")),
             types=types,
         )

@@ -100,7 +100,9 @@ class DeleteScanResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DeleteScanResult:
-        success = bool(data["success"])
+        success = data["success"]
+        if not isinstance(success, bool):
+            raise TypeError("success")
         message = str(data.get("message", "")).strip()
         if success and not message:
             message = "Scan deleted successfully"
@@ -138,13 +140,17 @@ class Report:
     content_type: str
     filename: str | None
     """The name the server suggests, if it is a plain file name."""
+    incomplete: list[str]
+    """What the scan did not check. The report itself may not say."""
 
     @classmethod
-    def from_headers(cls, content: bytes, headers: Mapping[str, str]) -> Report:
+    def from_headers(
+        cls, content: bytes, headers: Mapping[str, str], incomplete: list[str]
+    ) -> Report:
         message = Message()
         message["content-disposition"] = headers.get("Content-Disposition", "")
         name = message.get_filename()
         # Never hand back something that could write outside the chosen folder.
         if name and (name in (".", "..") or not name.isprintable() or set(name) & set("/\\:")):
             name = None
-        return cls(content, headers.get("Content-Type", ""), name or None)
+        return cls(content, headers.get("Content-Type", ""), name or None, incomplete)

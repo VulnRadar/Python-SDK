@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .fields import integer, strings, text
+from .fields import integer, mapping, strings, text
 
 
 @dataclass
@@ -29,7 +29,7 @@ class Account:
         user_id = data["userId"]
         if type(user_id) is not int:
             raise TypeError("userId")
-        key = data.get("key")
+        scopes = mapping(data.get("key")).get("scopes")
         quota = data.get("quota")
         return cls(
             user_id=user_id,
@@ -39,7 +39,7 @@ class Account:
             role=text(data.get("role")),
             scans_private_by_default=data.get("scansPrivateByDefault") is True,
             bulk_scan_urls=integer(data.get("bulkScanUrls")),
-            scopes=strings(key["scopes"]) if isinstance(key, dict) and "scopes" in key else None,
+            scopes=strings(scopes) if isinstance(scopes, list) else None,
             quota=quota if isinstance(quota, dict) else None,
             raw=data,
         )

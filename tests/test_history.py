@@ -227,6 +227,7 @@ def test_deleting_everything(client: VulnRadar, transport: FakeTransport) -> Non
 def test_a_report_is_returned_as_the_server_sent_it(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(
         raw=b"%PDF-1.7 \x00\xff",
         content_type="application/pdf",
@@ -235,14 +236,15 @@ def test_a_report_is_returned_as_the_server_sent_it(
 
     report = client.history.report(4711, ReportFormat.PDF)
 
-    assert transport.sent[0].url == f"{BASE_URL}/history/4711/report?format=pdf"
-    assert transport.sent[0].headers["Accept"] == "*/*"
+    assert transport.sent[1].url == f"{BASE_URL}/history/4711/report?format=pdf"
+    assert transport.sent[1].headers["Accept"] == "*/*"
     assert report.content == b"%PDF-1.7 \x00\xff"
     assert report.content_type == "application/pdf"
     assert report.filename == "vulnradar-example.com.pdf"
 
 
 def test_a_report_can_be_adjusted(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(raw=b"{}", content_type="application/json")
 
     report = client.history.report(4711, "json", include_suppressed=True, apply_triage=True)
@@ -255,6 +257,7 @@ def test_a_report_can_be_adjusted(client: VulnRadar, transport: FakeTransport) -
 def test_a_report_name_that_is_a_path_is_dropped(
     client: VulnRadar, transport: FakeTransport, name: str
 ) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(
         raw=b"x",
         content_type="text/csv",
@@ -277,6 +280,7 @@ def test_an_unknown_report_format_is_refused(client: VulnRadar, transport: FakeT
 def test_an_empty_or_web_page_report_is_an_error(
     client: VulnRadar, transport: FakeTransport, raw: bytes, content_type: str
 ) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(raw=raw, content_type=content_type)
 
     with pytest.raises(UnexpectedResponseError):
@@ -284,14 +288,16 @@ def test_an_empty_or_web_page_report_is_an_error(
 
 
 def test_a_report_download_is_retried(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(502, {"error": "bad gateway"})
     transport.reply(raw=b"{}", content_type="application/json")
 
     assert client.history.report(4711).content == b"{}"
-    assert len(transport.sent) == 2
+    assert len(transport.sent) == 3
 
 
 def test_report_headers_are_read_in_any_case(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body=samples.history_entry())
     transport.reply(
         raw=b"x",
         content_type="text/csv",
@@ -301,3 +307,91 @@ def test_report_headers_are_read_in_any_case(client: VulnRadar, transport: FakeT
     report = client.history.report(4711, ReportFormat.CSV)
 
     assert (report.filename, report.content_type) == ("vulnradar-example.com.csv", "text/csv")
+
+
+@pytest.mark.parametrize("report_format", list(ReportFormat))
+def test_there_is_no_report_of_a_scan_without_a_result(
+    client: VulnRadar, transport: FakeTransport, report_format: ReportFormat
+) -> None:
+    # The server would answer with a report that lists no findings.
+    transport.reply(body=samples.history_entry(summary={}, findings=[]))
+
+    with pytest.raises(NoResultError):
+        client.history.report(4711, report_format)
+
+    assert [sent.url for sent in transport.sent] == [f"{BASE_URL}/history/4711"]
+
+
+def test_a_report_says_what_the_scan_did_not_check(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body=samples.history_entry(incomplete=["dns"]))
+    transport.reply(raw=b"{}", content_type="application/json")
+
+    assert client.history.report(4711).incomplete == ["dns"]
+
+
+@pytest.mark.parametrize("echoed_offset", [0, None])
+def test_iterating_does_not_loop_on_a_server_without_paging(
+    client: VulnRadar, transport: FakeTransport, echoed_offset: int | None
+) -> None:
+    rows = [samples.history_row("1" * 32), samples.history_row("2" * 32)]
+    first = samples.history_page(*rows, matched=500)
+    transport.reply(body=first)
+    again = samples.history_page(*rows, offset=2, matched=500)
+    if echoed_offset is not None:
+        again["offset"] = echoed_offset
+    transport.reply(body=again)
+    seen = []
+
+    with pytest.raises(UnexpectedResponseError, match="moving through"):
+        for scan in client.history.iterate():
+            seen.append(scan.id[0])
+
+    assert seen == ["1", "2"]
+    assert len(transport.sent) == 2
+
+
+def test_iterating_goes_on_after_a_full_page_even_if_the_count_is_wrong(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    # A server that cannot count reports the page size as the total.
+    first = samples.history_page(samples.history_row("1" * 32)) | {"limit": 1}
+    second = samples.history_page(samples.history_row("2" * 32), offset=1) | {"limit": 1}
+    transport.reply(body=first)
+    transport.reply(body=second)
+    transport.reply(body=samples.history_page(offset=2) | {"limit": 1})
+
+    assert [scan.id[0] for scan in client.history.iterate()] == ["1", "2"]
+    assert len(transport.sent) == 3
+
+
+def test_notes_are_measured_the_way_the_server_cuts_them(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={"notes": "", "isPublic": True, "teamIds": []})
+
+    with pytest.raises(ValueError, match="notes"):
+        client.history.update(4711, notes="\U0001f512" * 1001)
+    client.history.update(4711, notes="\U0001f512" * 1000)
+
+    assert len(transport.sent) == 1
+
+
+def test_deleting_everything_is_sent_once(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(502, {"error": "bad gateway"})
+
+    with pytest.raises(ServerError):
+        client.history.delete_all(confirm=True)
+
+    assert len(transport.sent) == 1
+
+
+@pytest.mark.parametrize("success", ["false", 0, None])
+def test_a_delete_reply_must_say_yes_or_no(
+    client: VulnRadar, transport: FakeTransport, success: object
+) -> None:
+    transport.reply(body={"success": success})
+
+    with pytest.raises(UnexpectedResponseError):
+        client.history.delete(4711)
