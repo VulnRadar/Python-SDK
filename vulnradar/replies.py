@@ -18,7 +18,7 @@ def read_reply(model: Callable[[dict[str, Any]], T], data: dict[str, Any]) -> T:
     """
     try:
         return model(data)
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
+    except (AttributeError, KeyError, OverflowError, TypeError, ValueError) as error:
         raise UnexpectedResponseError(
             f"The server's reply could not be read ({type(error).__name__}).", body=data
         ) from error

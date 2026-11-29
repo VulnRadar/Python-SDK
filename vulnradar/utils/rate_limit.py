@@ -75,7 +75,8 @@ def _count(*values: object) -> int | None:
     for value in values:
         if isinstance(value, int) and not isinstance(value, bool):
             return value
-        if isinstance(value, str) and value.isdecimal():
+        # No real figure is this long, and int() refuses extremely long text.
+        if isinstance(value, str) and value.isdecimal() and len(value) <= 18:
             return int(value)
     return None
 

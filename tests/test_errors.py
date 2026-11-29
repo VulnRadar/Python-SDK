@@ -285,3 +285,20 @@ def test_unreadable_limit_values_do_not_hide_the_error(
 
     limit = caught.value
     assert (limit.limit, limit.used, limit.remaining, limit.resets_at) == (None, None, 3, None)
+
+
+@pytest.mark.parametrize("header", ["X-RateLimit-Limit", "X-RateLimit-Reset", "Retry-After"])
+def test_an_enormous_limit_header_does_not_hide_the_error(
+    client: VulnRadar, transport: FakeTransport, header: str
+) -> None:
+    transport.reply(429, {"error": "slow down"}, headers={header: "9" * 5000})
+
+    with pytest.raises(RateLimitError) as caught:
+        client.history.list()
+
+    assert caught.value.message == "slow down"
+    assert (caught.value.limit, caught.value.resets_at, caught.value.retry_after) == (
+        None,
+        None,
+        None,
+    )

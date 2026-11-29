@@ -88,6 +88,9 @@ def test_a_malformed_key_is_refused_without_being_repeated(key: str) -> None:
         "https://vulnradar.dev/api/v3?x=1",
         "https://vulnradar.dev/api/v3#part",
         "https://vulnradar.dev:port/api/v3",
+        "https://vulnradar.dev",
+        "https://vulnradar.dev/",
+        "http://localhost:8080",
         "",
     ],
 )
@@ -112,14 +115,50 @@ def test_plain_http_is_allowed_to_this_computer_only(
     assert url == f"{base_url}/history"
 
 
-def test_the_version_address_keeps_a_path_prefix(transport: FakeTransport) -> None:
-    sdk = VulnRadar(api_key="test-key", base_url="https://host.example.test/scanner/api/v3")
+@pytest.mark.parametrize(
+    ("base_url", "version_url"),
+    [
+        (
+            "https://host.example.test/scanner/api/v3",
+            "https://host.example.test/scanner/api/version",
+        ),
+        ("https://host.example.test/v3", "https://host.example.test/version"),
+    ],
+)
+def test_the_version_address_stays_on_the_same_host(
+    transport: FakeTransport, base_url: str, version_url: str
+) -> None:
+    sdk = VulnRadar(api_key="test-key", base_url=base_url)
     sdk._http._session.mount("https://", transport)
     transport.reply(body={"current": "3.9.2"})
 
     sdk.version()
 
-    assert transport.sent[0].url == "https://host.example.test/scanner/api/version"
+    assert transport.sent[0].url == version_url
+
+
+@pytest.mark.parametrize(
+    ("base_url", "through_proxy"),
+    [
+        ("http://localhost:8080/api/v3", False),
+        ("http://127.0.0.1:8080/api/v3", False),
+        ("https://vulnradar.dev/api/v3", True),
+    ],
+)
+def test_a_proxy_never_sees_an_unencrypted_request(
+    transport: FakeTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    base_url: str,
+    through_proxy: bool,
+) -> None:
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://proxy.example.test:3128")
+
+    sent_to(VulnRadar(api_key="test-key", base_url=base_url), transport)
+
+    assert bool(transport.proxies_used[-1]) is through_proxy
 
 
 @pytest.mark.parametrize(("option", "value"), [("retries", -1), ("timeout", 0), ("timeout", -2.5)])

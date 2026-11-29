@@ -18,6 +18,7 @@ class FakeTransport(BaseAdapter):
     def __init__(self) -> None:
         super().__init__()
         self.sent: list[PreparedRequest] = []
+        self.proxies_used: list[dict[str, str]] = []
         self._outcomes: list[Response | Exception] = []
 
     def reply(
@@ -48,6 +49,7 @@ class FakeTransport(BaseAdapter):
         proxies: Any = None,
     ) -> Response:
         self.sent.append(request)
+        self.proxies_used.append(dict(proxies or {}))
         assert self._outcomes, f"no reply queued for {request.method} {request.url}"
         outcome = self._outcomes.pop(0) if len(self._outcomes) > 1 else self._outcomes[0]
         if isinstance(outcome, Exception):

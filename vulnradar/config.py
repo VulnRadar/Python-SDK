@@ -68,4 +68,6 @@ def _clean_base_url(base_url: str) -> str:
         raise ValueError("base_url must use https. Plain http is only for this computer.")
     if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
         raise ValueError("base_url cannot hold a user name, password, query or fragment.")
+    if not parts.path:
+        raise ValueError(f"base_url must include the API path, as in {BASE_URL}.")
     return url

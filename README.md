@@ -82,8 +82,8 @@ client = VulnRadar(
 )
 ```
 
-- `base_url` must use `https`. Plain `http` is accepted only for this computer
-  (`localhost`, `127.0.0.1` or `::1`).
+- `base_url` must include the API path and use `https`. Plain `http` is accepted only for
+  this computer (`localhost`, `127.0.0.1` or `::1`) and never goes through a proxy.
 - Only reads are retried, after a network failure or a 5xx reply. A request that starts or
   deletes something is sent once. A `Retry-After` of up to 30 seconds is honoured; a longer
   one is reported to you instead.

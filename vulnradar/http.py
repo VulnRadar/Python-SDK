@@ -4,6 +4,7 @@ import platform
 import re
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 from requests import PreparedRequest, Response, Session
@@ -34,6 +35,9 @@ _ERROR_BY_STATUS: dict[int, type[VulnRadarError]] = {
     404: NotFoundError,
     422: UnprocessableEntityError,
 }
+
+# What reading a reply as JSON can raise; the last one for absurdly deep nesting.
+_BAD_JSON = (ValueError, RecursionError)
 
 # The server records this per key and accepts only these characters.
 _CLIENT_NAME = re.sub(r"[^A-Za-z0-9._/-]", "-", f"python-sdk/{__version__}")[:64]
@@ -69,6 +73,10 @@ class HTTPClient:
                 "x-vulnradar-client": _CLIENT_NAME,
             }
         )
+        if urlsplit(config.base_url).scheme == "http":
+            # Plain http is for this computer only. A proxy from the environment
+            # would receive the request, key and all, unencrypted.
+            self._session.trust_env = False
 
     def get(self, path: str) -> dict[str, Any]:
         """Read from an API path such as '/history'."""
@@ -121,14 +129,24 @@ class HTTPClient:
                 # A redirect could carry the key somewhere it was never meant to go.
                 allow_redirects=False,
             )
-        except requests.exceptions.Timeout as error:
-            message = f"No answer within {self._config.timeout} seconds."
-            if method != "GET":
-                message += " The request may still have been carried out."
-            raise RequestTimeoutError(message) from error
         except requests.exceptions.RequestException as error:
-            raise NetworkError(f"The request did not complete ({type(error).__name__}).") from error
-        return _read(response)
+            failure = self._network_failure(method, error)
+        else:
+            return _read(response)
+        # Raised outside the except block so the requests error is not attached
+        # to it: that error holds the request, and the request holds the key.
+        raise failure
+
+    def _network_failure(
+        self, method: str, error: requests.exceptions.RequestException
+    ) -> NetworkError:
+        name = type(error).__name__
+        if not isinstance(error, requests.exceptions.Timeout):
+            return NetworkError(f"The request did not complete ({name}).")
+        message = f"No answer within {self._config.timeout} seconds ({name})."
+        if method != "GET":
+            message += " The request may still have been carried out."
+        return RequestTimeoutError(message)
 
 
 def _read(response: Response) -> dict[str, Any]:
@@ -152,7 +170,7 @@ def _read(response: Response) -> dict[str, Any]:
         raise unreadable("The server answered with a web page instead of data. Check base_url.")
     try:
         data = response.json()
-    except ValueError:
+    except _BAD_JSON:
         raise unreadable("The server's reply was empty or was not JSON.") from None
     if not isinstance(data, dict):
         raise unreadable("The server's reply was not a JSON object.")
@@ -164,7 +182,7 @@ def _error(response: Response) -> VulnRadarError:
     status = response.status_code
     try:
         parsed = response.json()
-    except ValueError:
+    except _BAD_JSON:
         parsed = None
     body: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
 

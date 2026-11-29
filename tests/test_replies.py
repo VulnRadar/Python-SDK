@@ -105,3 +105,27 @@ def test_a_reply_of_the_wrong_shape_raises_an_sdk_error(
 
     with pytest.raises(UnexpectedResponseError):
         client.history.list()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"scans": [{"id": 1e999, "summary": {}}]}',
+        b'{"scans": [{"id": 1, "findings_count": 1e999, "summary": {}}]}',
+    ],
+)
+def test_an_impossible_number_raises_an_sdk_error(
+    client: VulnRadar, transport: FakeTransport, raw: bytes
+) -> None:
+    transport.reply(raw=raw)
+
+    with pytest.raises(UnexpectedResponseError):
+        client.history.list()
+
+
+def test_an_impossible_history_id_is_read_as_missing(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(raw=b'{"findings": [], "summary": {"total": 0}, "scanHistoryId": 1e999}')
+
+    assert client.history.get(1).scan_history_id is None

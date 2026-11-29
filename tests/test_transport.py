@@ -208,3 +208,29 @@ def test_a_text_scan_id_is_accepted(client: VulnRadar, transport: FakeTransport)
     client.history.delete("0123456789abcdef0123456789abcdef")
 
     assert transport.sent[0].url == f"{BASE_URL}/history/0123456789abcdef0123456789abcdef"
+
+
+@pytest.mark.parametrize(
+    "failure", [requests.exceptions.ConnectionError(), requests.exceptions.ReadTimeout()]
+)
+def test_a_network_error_does_not_carry_the_request_and_its_key(
+    client: VulnRadar, transport: FakeTransport, failure: Exception
+) -> None:
+    transport.fail(failure)
+
+    with pytest.raises(NetworkError) as caught:
+        client.history.list()
+
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+    assert type(failure).__name__ in caught.value.message
+
+
+@pytest.mark.parametrize("status", [200, 400, 500])
+def test_a_deeply_nested_reply_raises_an_sdk_error(
+    client: VulnRadar, transport: FakeTransport, status: int
+) -> None:
+    transport.reply(status, raw=b"[" * 200_000)
+
+    with pytest.raises(VulnRadarError):
+        client.history.list()

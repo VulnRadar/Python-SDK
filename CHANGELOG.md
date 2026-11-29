@@ -30,7 +30,10 @@ dates on PyPI (UTC).
   instead of giving an empty result.
 - Rate limit figures the server did not send are `None`, not zero.
 - A missing or unusable key, address or number raises `ValueError` when the
-  client is created.
+  client is created. `base_url` must include the API path.
+- `history.get()` and `history.delete()` raise `ValueError` for an id holding
+  anything but letters, digits, `_` and `-`.
+- `timeout` may be a fraction of a second.
 - Python 3.11 or newer is required.
 - `requests` 2.33.0 or newer is required, which leaves out PYSEC-2026-2275.
 - `Severity` is a `StrEnum`: `str()` and f-strings now give the value, such as
@@ -39,6 +42,11 @@ dates on PyPI (UTC).
   source is used without being installed.
 - The timestamp filled in when a reply has none is timezone-aware (UTC).
 - The README now says that no published release works with the current API.
+
+### Removed
+
+- `vulnradar.utils.parse_rate_limit_headers`, and the `VERSION_URL` and
+  `RATE_LIMIT_*_HEADER` constants.
 
 ### Fixed
 
@@ -50,7 +58,8 @@ dates on PyPI (UTC).
 ### Security
 
 - A request that starts or deletes something is never sent twice.
-- `base_url` must use `https`, except for this computer.
+- `base_url` must use `https`, except for this computer, and a plain `http`
+  request never goes through a proxy.
 - Redirects are not followed.
 - The key is not shown when the client's settings are printed, and a `.netrc`
   entry cannot replace it.

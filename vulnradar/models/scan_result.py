@@ -27,7 +27,7 @@ class ScanResult:
             return None
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             return None
 
     @classmethod
