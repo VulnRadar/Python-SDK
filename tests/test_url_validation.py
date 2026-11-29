@@ -12,6 +12,13 @@ from vulnradar.utils import validate_url
         "https://example.com",
         "http://sub.example.co.uk/path?query=1",
         "https://192.0.2.10:8443/",
+        "ssh://example.com",
+        "mongodb://db.example.com:27017",
+        "example.com",
+        "example.com/path",
+        "https://xn--bcher-kva.xn--p1ai",
+        "http://my_host.example.com",
+        "https://[2001:db8::1]/",
     ],
 )
 def test_web_addresses_are_accepted(url: str) -> None:
@@ -20,7 +27,17 @@ def test_web_addresses_are_accepted(url: str) -> None:
 
 @pytest.mark.parametrize(
     "url",
-    ["", "not a url", "https://", "javascript:alert(1)", "file:///etc/passwd", "https://[oops"],
+    [
+        "",
+        "not a url",
+        "https://",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "https://[oops",
+        "https://exa mple.com",
+        "https://example.com/\n",
+        "https://" + "a" * 2048,
+    ],
 )
 def test_other_input_is_rejected(url: str) -> None:
     with pytest.raises(InvalidURLError) as caught:

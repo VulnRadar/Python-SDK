@@ -18,6 +18,7 @@ class VulnRadarError(Exception):
         request_id: The server's id for the request, useful when reporting a problem.
         retry_after: Seconds the server asked the caller to wait.
         body: The server's error reply, for fields without an attribute of their own.
+        scan_id: The scan being followed, if the error happened while waiting for one.
     """
 
     default_message = "The VulnRadar request failed."
@@ -40,6 +41,7 @@ class VulnRadarError(Exception):
         self.request_id = request_id
         self.retry_after = retry_after
         self.body: dict[str, Any] = dict(body or {})
+        self.scan_id: int | str | None = None
 
 
 class AuthenticationError(VulnRadarError):
@@ -149,14 +151,38 @@ class UnexpectedResponseError(VulnRadarError):
     default_message = "The server's reply could not be understood."
 
 
+class ScanFailedError(VulnRadarError):
+    """Raised when a scan ends without a result, including when it is cancelled."""
+
+    def __init__(
+        self,
+        scan_id: int | str,
+        reason: str | None = None,
+        *,
+        failure_kind: str | None = None,
+        body: Mapping[str, Any] | None = None,
+    ) -> None:
+        super().__init__(f"Scan {scan_id} failed: {reason or 'no reason was given'}", body=body)
+        self.scan_id = scan_id
+        self.failure_kind = failure_kind
+
+
+class ScanTimeoutError(VulnRadarError):
+    """Raised when a scan is not finished in the time allowed. It keeps running."""
+
+    def __init__(self, scan_id: int | str, timeout: float) -> None:
+        super().__init__(
+            f"Scan {scan_id} was not finished after {timeout} seconds. It has not been "
+            "cancelled: wait for it again, or cancel it."
+        )
+        self.scan_id = scan_id
+
+
 class InvalidURLError(VulnRadarError):
     """Raised when a provided URL fails validation."""
 
     def __init__(self, url: str) -> None:
-        super().__init__(
-            f"Invalid URL: '{url}'. Must be a valid URL using one of: "
-            "http://, https://, ws://, wss://, ftp://, ftps://."
-        )
+        super().__init__(f"Invalid URL: {url!r}. Give an address such as https://example.com.")
         self.url = url
 
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
+from typing import Unpack
 
 from .config import VulnRadarConfig
 from .constants import (
@@ -9,17 +11,18 @@ from .constants import (
     BASE_URL_ENV,
     DEFAULT_RETRIES,
     DEFAULT_TIMEOUT,
+    DEFAULT_WAIT_TIMEOUT,
 )
+from .exceptions import UnexpectedResponseError
 from .http import HTTPClient
 from .models.crawl import CrawlResult, DiscoveryResult
 from .models.scan_result import ScanResult
 from .models.version import VersionInfo
 from .replies import read_reply
-from .services.crawl_service import CrawlService
 from .services.discovery_service import DiscoveryService
 from .services.history_service import HistoryService
 from .services.metadata_service import MetadataService
-from .services.scan_service import ScanService
+from .services.scan_service import ScanOptions, ScanService, check_positive
 
 
 class VulnRadar:
@@ -44,7 +47,7 @@ class VulnRadar:
         >>> from vulnradar import VulnRadar
         >>> client = VulnRadar(api_key="your-api-key")
         >>> result = client.scan("https://example.com")
-        >>> print(result.summary.total)
+        >>> print(result.summary.total, result.incomplete)
     """
 
     def __init__(
@@ -69,9 +72,13 @@ class VulnRadar:
 
         self._scan_service = ScanService(self._http)
         self._history_service = HistoryService(self._http)
-        self._crawl_service = CrawlService(self._http)
         self._discovery_service = DiscoveryService(self._http)
         self._metadata_service = MetadataService(self._http)
+
+    @property
+    def scans(self) -> ScanService:
+        """Start, follow and cancel scans."""
+        return self._scan_service
 
     @property
     def history(self) -> HistoryService:
@@ -83,34 +90,69 @@ class VulnRadar:
         """Access API metadata such as finding type definitions."""
         return self._metadata_service
 
-    def scan(self, url: str, scanners: list[str] | None = None) -> ScanResult:
-        """Run a security scan against a single URL.
+    def scan(
+        self,
+        url: str,
+        scanners: Sequence[str] | None = None,
+        *,
+        timeout: float = DEFAULT_WAIT_TIMEOUT,
+        **options: Unpack[ScanOptions],
+    ) -> ScanResult:
+        """Scan one address and wait for the result.
+
+        Use ``scans.start`` instead to return as soon as the scan has begun.
 
         Args:
-            url: The target URL to scan.
-            scanners: Optional list of scanner IDs to run. If omitted, all scanners run.
+            url: The target, with or without a scheme.
+            scanners: Scanner names to run; see Scanner. All the default ones if None.
+            timeout: Seconds to wait for the result. The scan keeps running afterwards.
+            **options: See ScanOptions.
 
         Returns:
-            A ScanResult containing findings, summary, and scan metadata.
+            The finished result. Check ``incomplete`` before calling it clean.
 
         Raises:
-            InvalidURLError: If the URL is malformed.
-            AuthenticationError: If the API key is invalid.
-            RateLimitError: If the rate limit is exceeded.
+            InvalidURLError: If the target cannot be scanned.
+            ValueError: If a scanner name or the timeout is unusable.
+            ScanFailedError: If the scan failed.
+            ScanTimeoutError: If it did not finish in time.
+            RateLimitError: If a limit or quota is used up.
         """
-        return self._scan_service.scan(url, scanners=scanners)
+        check_positive(timeout=timeout)  # before a scan is started and counted
+        job = self.scans.start(url, scanners, **options)
+        return self.scans.wait(job.id, timeout=timeout)
 
-    def scan_crawl(self, url: str, urls: list[str] | None = None) -> CrawlResult:
-        """Run a deep crawl scan across multiple pages of a target.
+    def scan_crawl(
+        self,
+        url: str,
+        urls: Sequence[str] | None = None,
+        *,
+        scanners: Sequence[str] | None = None,
+        timeout: float = DEFAULT_WAIT_TIMEOUT,
+        **options: Unpack[ScanOptions],
+    ) -> CrawlResult:
+        """Crawl a site and wait for the result.
+
+        Each page counts as one scan against the daily quota.
 
         Args:
-            url: The root URL to crawl.
-            urls: Optional additional URLs to include in the crawl.
+            url: Where the crawl starts.
+            urls: Pages to scan, on the same origin. The server finds them if None.
+            scanners: Scanner names to run; see Scanner.
+            timeout: Seconds to wait for the result. The crawl keeps running afterwards.
+            **options: See ScanOptions.
 
         Returns:
-            A CrawlResult with per-page findings and aggregate crawl info.
+            The merged result, with each page in ``pages``.
         """
-        return self._crawl_service.scan_crawl(url, urls=urls)
+        check_positive(timeout=timeout)
+        job = self.scans.start_crawl(url, urls, scanners, **options)
+        result = self.scans.wait(job.id, timeout=timeout)
+        if not isinstance(result, CrawlResult):
+            error = UnexpectedResponseError("The finished scan carries no crawl details.")
+            error.scan_id = job.id
+            raise error
+        return result
 
     def discover_urls(self, url: str) -> DiscoveryResult:
         """Discover all crawlable URLs for a given target.

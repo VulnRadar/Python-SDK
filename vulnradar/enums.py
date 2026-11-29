@@ -7,6 +7,43 @@ class Severity(StrEnum):
     MEDIUM = "medium"
     LOW = "low"
     INFO = "info"
+    UNKNOWN = "unknown"
+    """A level this version of the SDK does not know."""
+
+
+class ScanState(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    """Also the state of a cancelled scan."""
+
+
+class Scanner(StrEnum):
+    """Scanner categories. All but ACTIVE_PROBES run by default.
+
+    ACTIVE_PROBES needs a verified domain. A single probe is chosen with a name
+    such as ``active-probes:xss``.
+    """
+
+    HEADERS = "headers"
+    SSL = "ssl"
+    TLS = "tls"
+    CONTENT = "content"
+    COOKIES = "cookies"
+    CONFIGURATION = "configuration"
+    INFORMATION_DISCLOSURE = "information-disclosure"
+    DNS = "dns"
+    EMAIL = "email"
+    API = "api"
+    CODE = "code"
+    SECRETS_EXTENDED = "secrets-extended"
+    VIBE_CODE = "vibe-code"
+    CLIENT_SIDE = "client-side"
+    SUPPLY_CHAIN = "supply-chain"
+    HOST_VALIDATION = "host-validation"
+    REPUTATION = "reputation"
+    ACTIVE_PROBES = "active-probes"
 
 
 class RateLimitKind(StrEnum):

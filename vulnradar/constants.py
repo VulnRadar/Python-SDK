@@ -9,3 +9,19 @@ DEFAULT_RETRIES: int = 2
 DEFAULT_RETRY_BACKOFF: float = 0.5
 # A server asking for a longer wait than this is reported to the caller instead.
 MAX_RETRY_WAIT: float = 30.0
+
+DEFAULT_WAIT_TIMEOUT: float = 900.0  # the longest the server lets a crawl run
+DEFAULT_POLL_INTERVAL: float = 3.0
+MAX_FAILED_POLLS: int = 5
+
+ACTIVE_PROBES: tuple[str, ...] = (
+    "xss",
+    "sqli",
+    "ssti",
+    "command-injection",
+    "open-redirect",
+    "graphql",
+    "cors",
+    "http-methods",
+    "x-forwarded-host",
+)
