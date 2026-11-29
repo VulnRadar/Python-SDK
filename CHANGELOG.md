@@ -10,9 +10,27 @@ dates on PyPI (UTC).
 ### Added
 
 - The package ships `py.typed`, so type checkers use its annotations.
+- `VULNRADAR_TOKEN` and `VULNRADAR_API_BASE` are used when `api_key` or
+  `base_url` is not given.
+- `NetworkError`, `RequestTimeoutError`, `UnexpectedResponseError` and
+  `RateLimitKind`. `RateLimitInfo` is exported.
+- Errors carry `code`, `request_id`, `retry_after` and `body`, and a
+  `RateLimitError` says which limit was reached in `kind`.
 
 ### Changed
 
+- The client calls the v3 API. Scans there run in the background, which it
+  cannot follow yet: `scan()` and `scan_crawl()` raise
+  `UnexpectedResponseError` naming the scan they started.
+- `retries` counts the attempts after the first, with a default of 2, and only
+  reads are retried.
+- A web page in reply raises `UnexpectedResponseError`, not
+  `AuthenticationError`.
+- A reply without the fields a result needs raises `UnexpectedResponseError`
+  instead of giving an empty result.
+- Rate limit figures the server did not send are `None`, not zero.
+- A missing or unusable key, address or number raises `ValueError` when the
+  client is created.
 - Python 3.11 or newer is required.
 - `requests` 2.33.0 or newer is required, which leaves out PYSEC-2026-2275.
 - `Severity` is a `StrEnum`: `str()` and f-strings now give the value, such as
@@ -25,6 +43,18 @@ dates on PyPI (UTC).
 ### Fixed
 
 - `vulnradar.__version__` reports the same version as the package metadata.
+- Network failures, unreadable replies and odd rate limit headers raise SDK
+  errors instead of other exceptions.
+- The version address keeps the path prefix of a self-hosted `base_url`.
+
+### Security
+
+- A request that starts or deletes something is never sent twice.
+- `base_url` must use `https`, except for this computer.
+- Redirects are not followed.
+- The key is not shown when the client's settings are printed, and a `.netrc`
+  entry cannot replace it.
+- A scan id cannot change the address of a request.
 
 ## 2.0.0b2 - 2026-03-16
 

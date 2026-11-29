@@ -4,10 +4,16 @@ A Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API.
 
 > **This SDK is being rebuilt and does not work yet.** Every release published so far
 > (0.1.0, 2.0.0b1 and 2.0.0b2) calls the retired v1 or v2 API. Against vulnradar.dev
-> today, only `client.version()` succeeds. Version 0.1.0, which `pip install vulnradar`
-> currently installs, also prints each successful API response to the console, so avoid it.
-> Until a new release is out, call the [v3 API](https://vulnradar.dev/docs/api) directly.
-> The rest of this page describes the old releases.
+> today, only `client.version()` succeeds in them. Version 0.1.0, which
+> `pip install vulnradar` currently installs, also prints each successful API response to
+> the console, so avoid it. Until a new release is out, call the
+> [v3 API](https://vulnradar.dev/docs/api) directly.
+>
+> The code on `main` calls the v3 API but cannot yet follow a scan to its end:
+> `scan()` and `scan_crawl()` start the scan and then raise `UnexpectedResponseError`,
+> and `history.list()` cannot read the current reply. The sections on authentication,
+> configuration, errors and rate limits describe `main`. The others still describe the
+> old releases.
 
 ---
 
@@ -55,9 +61,11 @@ for finding in result.findings:
 
 ## Authentication
 
-All requests are authenticated using a Bearer token in the `Authorization` header. Pass your API key when constructing the client:
+All requests are authenticated using a Bearer token in the `Authorization` header. Set
+`VULNRADAR_TOKEN` in the environment, or pass the key when constructing the client:
 
 ```python
+client = VulnRadar()                        # reads VULNRADAR_TOKEN
 client = VulnRadar(api_key="your-api-key")
 ```
 
@@ -68,11 +76,19 @@ client = VulnRadar(api_key="your-api-key")
 ```python
 client = VulnRadar(
     api_key="your-api-key",
-    timeout=60,          # HTTP timeout in seconds (default: 30)
-    retries=5,           # Retry attempts on server errors (default: 3)
-    base_url="https://vulnradar.dev/api/v2",  # Custom base URL (optional)
+    base_url="https://vulnradar.dev/api/v3",  # or set VULNRADAR_API_BASE
+    timeout=30,  # seconds to wait for the server
+    retries=2,   # extra attempts for reads
 )
 ```
+
+- `base_url` must use `https`. Plain `http` is accepted only for this computer
+  (`localhost`, `127.0.0.1` or `::1`).
+- Only reads are retried, after a network failure or a 5xx reply. A request that starts or
+  deletes something is sent once. A `Retry-After` of up to 30 seconds is honoured; a longer
+  one is reported to you instead.
+- Redirects are never followed.
+- Settings that cannot work, such as a missing key, raise `ValueError`.
 
 ---
 
@@ -220,71 +236,70 @@ All exceptions inherit from `VulnRadarError`:
 
 ```python
 from vulnradar import (
-    VulnRadar,
-    VulnRadarError,
     AuthenticationError,
-    BadRequestError,
-    ForbiddenError,
+    NetworkError,
     NotFoundError,
     RateLimitError,
-    ServerError,
-    InvalidURLError,
-    UnprocessableEntityError,
+    VulnRadar,
+    VulnRadarError,
 )
 
-client = VulnRadar(api_key="your-api-key")
+client = VulnRadar()
 
 try:
-    result = client.scan("https://example.com")
-except InvalidURLError as e:
-    print(f"Bad URL: {e.url}")
+    result = client.history.get(123)
 except AuthenticationError:
-    print("Invalid or expired API key.")
-except RateLimitError as e:
-    print(f"Rate limited. Resets at: {e.resets_at}")
-    print(f"Limit: {e.limit}, Remaining: {e.remaining}")
+    print("Invalid or revoked API key.")
 except NotFoundError:
-    print("Resource not found.")
-except ServerError as e:
-    print(f"Server error {e.status_code}: {e.message}")
+    print("No such scan.")
+except RateLimitError as e:
+    print(f"Rate limited ({e.kind}). Retry after: {e.retry_after} seconds.")
+except NetworkError as e:
+    print(f"No reply: {e.message}")
 except VulnRadarError as e:
-    print(f"SDK error: {e.message}")
+    print(e.message, e.status_code, e.code, e.request_id)
 ```
+
+Every error has `message`, `status_code`, `code` (the server's error code), `request_id`,
+`retry_after` and `body` (the server's reply). Those the server did not send are `None`, and
+`body` is empty.
 
 ### Exception Reference
 
-| Exception           | HTTP Status | Description                          |
-|---------------------|-------------|--------------------------------------|
-| `AuthenticationError` | 401       | Invalid or missing API key           |
-| `BadRequestError`   | 400         | Malformed request or invalid params  |
-| `ForbiddenError`    | 403         | Authenticated but not permitted      |
-| `NotFoundError`     | 404         | Requested resource does not exist    |
-| `UnprocessableEntityError` | 422  | Target is unreachable/not processable |
-| `RateLimitError`    | 429         | Rate limit exceeded                  |
-| `ServerError`       | 5xx         | API-side internal error              |
-| `InvalidURLError`   | none        | URL failed client-side validation    |
+| Exception | HTTP status | Description |
+|---|---|---|
+| `AuthenticationError` | 401 | Invalid or missing API key |
+| `BadRequestError` | 400 | Malformed request or invalid parameters |
+| `ForbiddenError` | 403 | Authenticated but not permitted |
+| `NotFoundError` | 404 | Requested resource does not exist |
+| `UnprocessableEntityError` | 422 | The target could not be processed |
+| `RateLimitError` | 429 | A rate limit or quota is used up |
+| `ServerError` | 5xx | Error on the server's side |
+| `NetworkError` | none | No complete reply arrived |
+| `RequestTimeoutError` | none | A `NetworkError`: no answer in time. A change may still have happened |
+| `UnexpectedResponseError` | any | A redirect, or a reply that cannot be understood |
+| `InvalidURLError` | none | A target failed the check made before sending |
+| `VulnRadarError` | other | The base class, also used for statuses such as 402, 409 and 413 |
 
 ---
 
 ## Rate Limits
 
-The SDK automatically parses rate limit headers from every response. When you hit a rate limit, the `RateLimitError` exception exposes:
+A `RateLimitError` says which limit was reached in `kind`:
 
-```python
-except RateLimitError as e:
-    print(e.limit)       # Total allowed requests
-    print(e.used)        # Requests used
-    print(e.remaining)   # Requests remaining
-    print(e.resets_at)   # datetime when limit resets
-```
+| `RateLimitKind` | Limit |
+|---|---|
+| `API_QUOTA` | The key's requests per 24 hours |
+| `DAILY_SCANS` | The plan's scans per day |
+| `CONCURRENT_SCANS` | Too many scans running at once |
+| `TARGET` | Too many scans of one target domain |
+| `BULK` | Too many bulk requests |
+| `OTHER` | A short-term limit, or one the server did not name |
 
-Headers parsed:
-- `X-RateLimit-Limit`
-- `X-RateLimit-Remaining`
-- `X-RateLimit-Reset`
-- `Retry-After`
-
-Default API key quota: `50 requests per 24 hours`.
+`limit`, `used`, `remaining`, `resets_at` and `retry_after` are filled in when the server
+sends them and are `None` otherwise. A rate-limited request is not retried automatically.
+How large each limit is depends on your plan; see the
+[API documentation](https://vulnradar.dev/docs/api).
 
 ---
 
@@ -314,18 +329,21 @@ critical = [f for f in result.findings if f.severity == Severity.CRITICAL]
 
 ```python
 import time
-from vulnradar import VulnRadar, RateLimitError
 
-client = VulnRadar(api_key="your-api-key")
+from vulnradar import RateLimitError, VulnRadar
 
-def safe_scan(url: str):
+client = VulnRadar()
+
+
+def read_scan(scan_id: int):
     try:
-        return client.scan(url)
+        return client.history.get(scan_id)
     except RateLimitError as e:
-        if e.resets_at:
-            wait = (e.resets_at - datetime.now(timezone.utc)).total_seconds()
-            time.sleep(max(wait, 1))
-        return client.scan(url)
+        # Wait out a short limit. A daily one can take hours, so report it.
+        if e.retry_after is None or e.retry_after > 60:
+            raise
+        time.sleep(e.retry_after)
+        return client.history.get(scan_id)
 ```
 
 **Use history to avoid redundant scans:**
