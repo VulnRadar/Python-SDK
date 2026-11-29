@@ -1,6 +1,13 @@
 # VulnRadar Python SDK
 
-A production-ready Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API. Clean, fully typed, and designed for developer-friendly integration.
+A Python SDK for the [VulnRadar](https://vulnradar.dev) security scanning API.
+
+> **This SDK is being rebuilt and does not work yet.** Every release published so far
+> (0.1.0, 2.0.0b1 and 2.0.0b2) calls the retired v1 or v2 API. Against vulnradar.dev
+> today, only `client.version()` succeeds. Version 0.1.0, which `pip install vulnradar`
+> currently installs, also prints each successful API response to the console, so avoid it.
+> Until a new release is out, call the [v3 API](https://vulnradar.dev/docs/api) directly.
+> The rest of this page describes the old releases.
 
 ---
 
@@ -117,7 +124,7 @@ print(f"Pages scanned: {result.crawl.total_pages}")
 print(f"Total findings: {result.crawl.total_findings}")
 
 for page in result.pages:
-    print(f"{page.url} — {page.summary.total} findings")
+    print(f"{page.url}: {page.summary.total} findings")
 ```
 
 You can also provide a list of specific URLs to include:
@@ -254,7 +261,7 @@ except VulnRadarError as e:
 | `UnprocessableEntityError` | 422  | Target is unreachable/not processable |
 | `RateLimitError`    | 429         | Rate limit exceeded                  |
 | `ServerError`       | 5xx         | API-side internal error              |
-| `InvalidURLError`   | —           | URL failed client-side validation    |
+| `InvalidURLError`   | none        | URL failed client-side validation    |
 
 ---
 
@@ -354,4 +361,4 @@ All contributions must pass lint and type checking.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE) for details.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from .findings import Finding
 from .summary import Summary
@@ -20,8 +21,17 @@ class ScanResult:
     scan_history_id: int | None
     notes: str | None
 
+    @staticmethod
+    def _parse_int(value: Any) -> int | None:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
     @classmethod
-    def from_dict(cls, data: dict) -> "ScanResult":
+    def from_dict(cls, data: dict[str, Any]) -> "ScanResult":
         raw_ts = data.get("scannedAt", "")
         scanned_at = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if raw_ts else datetime.utcnow()
 
@@ -32,6 +42,6 @@ class ScanResult:
             findings=[Finding.from_dict(f) for f in data.get("findings", [])],
             summary=Summary.from_dict(data.get("summary", {})),
             response_headers=data.get("responseHeaders", {}),
-            scan_history_id=(int(data["scanHistoryId"]) if data.get("scanHistoryId") is not None else None),
+            scan_history_id=cls._parse_int(data.get("scanHistoryId")),
             notes=data.get("notes"),
         )
