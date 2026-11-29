@@ -3,6 +3,7 @@ from __future__ import annotations
 import platform
 import re
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -84,14 +85,33 @@ class HTTPClient:
         return self._config.timeout
 
     def get(
-        self, path: str, *, retries: int | None = None, timeout: float | None = None
+        self,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        retries: int | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         """Read from an API path such as '/history'.
 
         ``retries`` and ``timeout`` replace the client's own for this request.
         """
         url = self._config.base_url + path
-        return self._request("GET", url, retries=retries, timeout=timeout)
+        reply = self._request("GET", url, params=params, retries=retries, timeout=timeout)
+        return _json(reply)
+
+    def get_file(
+        self, path: str, *, params: dict[str, str] | None = None
+    ) -> tuple[bytes, Mapping[str, str]]:
+        """Download what an API path names, with the reply's headers.
+
+        The headers can be looked up in any case.
+        """
+        url = self._config.base_url + path
+        reply = self._request("GET", url, params=params, headers={"Accept": "*/*"})
+        if not reply.content:
+            raise _unreadable(reply, "The server sent an empty file.")
+        return reply.content, reply.headers
 
     def get_version(self) -> dict[str, Any]:
         """Read the version endpoint, which sits beside the versioned API.
@@ -99,24 +119,30 @@ class HTTPClient:
         For a base address ending in '/api/v3' this is '/api/version'.
         """
         parent = self._config.base_url.rsplit("/", 1)[0]
-        return self._request("GET", parent + "/version")
+        return _json(self._request("GET", parent + "/version"))
 
     def post(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
         """Send a JSON body to an API path. Never retried."""
-        return self._request("POST", self._config.base_url + path, json=json)
+        return _json(self._request("POST", self._config.base_url + path, json=json))
+
+    def patch(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
+        """Change what an API path names. Never retried."""
+        return _json(self._request("PATCH", self._config.base_url + path, json=json))
 
     def delete(self, path: str) -> dict[str, Any]:
         """Delete what an API path names. Never retried."""
-        return self._request("DELETE", self._config.base_url + path)
+        return _json(self._request("DELETE", self._config.base_url + path))
 
     def _request(
         self,
         method: str,
         url: str,
         json: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
         retries: int | None = None,
         timeout: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> Response:
         if retries is None:
             retries = self._config.retries
         if timeout is None:
@@ -126,7 +152,9 @@ class HTTPClient:
         attempt = 1
         while True:
             try:
-                return self._send(method, url, json, timeout)
+                return self._send(
+                    method, url, json=json, params=params, headers=headers, timeout=timeout
+                )
             except (NetworkError, ServerError) as error:
                 wait = error.retry_after
                 if wait is None:
@@ -137,13 +165,22 @@ class HTTPClient:
             attempt += 1
 
     def _send(
-        self, method: str, url: str, json: dict[str, Any] | None, timeout: float
-    ) -> dict[str, Any]:
+        self,
+        method: str,
+        url: str,
+        *,
+        json: dict[str, Any] | None,
+        params: dict[str, str] | None,
+        headers: dict[str, str] | None,
+        timeout: float,
+    ) -> Response:
         try:
             response = self._session.request(
                 method,
                 url,
                 json=json,
+                params=params,
+                headers=headers,
                 timeout=timeout,
                 # A redirect could carry the key somewhere it was never meant to go.
                 allow_redirects=False,
@@ -151,7 +188,7 @@ class HTTPClient:
         except requests.exceptions.RequestException as error:
             failure = _network_failure(method, error, timeout)
         else:
-            return _read(response)
+            return _checked(response)
         # Raised outside the except block so the requests error is not attached
         # to it: that error holds the request, and the request holds the key.
         raise failure
@@ -169,32 +206,40 @@ def _network_failure(
     return RequestTimeoutError(message)
 
 
-def _read(response: Response) -> dict[str, Any]:
-    """Return the JSON object of a successful reply, or raise."""
+def _checked(response: Response) -> Response:
+    """Return a successful reply that carries data, or raise."""
     status = response.status_code
     if status >= 400:
         raise _error(response)
-
-    request_id = response.headers.get("x-request-id")
-
-    def unreadable(message: str) -> UnexpectedResponseError:
-        return UnexpectedResponseError(message, status, request_id=request_id)
-
     if status >= 300:
         location = response.headers.get("Location", "")[:200]
-        raise unreadable(
+        raise _unreadable(
+            response,
             f"The server redirected the request to '{location}'. Redirects are not "
-            "followed, so that the key stays where it was sent. Check base_url."
+            "followed, so that the key stays where it was sent. Check base_url.",
         )
     if "text/html" in response.headers.get("Content-Type", "").lower():
-        raise unreadable("The server answered with a web page instead of data. Check base_url.")
+        raise _unreadable(
+            response, "The server answered with a web page instead of data. Check base_url."
+        )
+    return response
+
+
+def _json(response: Response) -> dict[str, Any]:
+    """Return the JSON object a reply holds, or raise."""
     try:
         data = response.json()
     except _BAD_JSON:
-        raise unreadable("The server's reply was empty or was not JSON.") from None
+        raise _unreadable(response, "The server's reply was empty or was not JSON.") from None
     if not isinstance(data, dict):
-        raise unreadable("The server's reply was not a JSON object.")
+        raise _unreadable(response, "The server's reply was not a JSON object.")
     return data
+
+
+def _unreadable(response: Response, message: str) -> UnexpectedResponseError:
+    return UnexpectedResponseError(
+        message, response.status_code, request_id=response.headers.get("x-request-id")
+    )
 
 
 def _error(response: Response) -> VulnRadarError:

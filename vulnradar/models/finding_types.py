@@ -4,58 +4,53 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..enums import Severity
+from .fields import integer, mapping, required_list, severity, text
 
 
-@dataclass
+@dataclass(frozen=True)
 class FindingType:
-    """A classification type for security findings."""
+    """One check in the catalogue.
+
+    ``type`` says how the check works and is shared by many checks; ``id``
+    identifies this one.
+    """
 
     id: str
     type: str
     title: str
     category: str
     severity: Severity
-
-    @staticmethod
-    def _parse_severity(value: str | None) -> Severity:
-        raw = (value or "info").strip().lower()
-        try:
-            return Severity(raw)
-        except ValueError:
-            return Severity.INFO
+    description: str
+    raw: dict[str, Any] = field(repr=False, compare=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FindingType:
         return cls(
-            id=data.get("id", ""),
-            type=data.get("type", ""),
-            title=data.get("title", ""),
-            category=data.get("category", ""),
-            severity=cls._parse_severity(data.get("severity")),
+            id=text(data.get("id")) or "",
+            type=text(data.get("type")) or "",
+            title=text(data.get("title")) or "",
+            category=text(data.get("category")) or "",
+            severity=severity(data.get("severity")),
+            description=text(data.get("description")) or "",
+            raw=data,
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, FindingType):
-            return NotImplemented
-        return self.id == other.id or self.type == other.type or self.title == other.title
 
 
 @dataclass
 class FindingTypesResult:
     """The full catalog of supported finding types."""
 
-    version: str
     count: int
-    types: list[FindingType] = field(default_factory=list)
+    categories: dict[str, int]
+    """Checks per category."""
+    types: list[FindingType]
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FindingTypesResult:
-        raw_types = data.get("types")
-        if not isinstance(raw_types, list):
-            raw_types = data["data"]
-        types = [FindingType.from_dict(t) for t in raw_types]
+        types = [FindingType.from_dict(item) for item in required_list(data, "data")]
+        count = integer(data.get("count"))
         return cls(
-            version=data.get("version", ""),
-            count=data.get("count", len(types)),
+            count=len(types) if count is None else count,
+            categories=mapping(data.get("categories")),
             types=types,
         )

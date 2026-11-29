@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..enums import ScanState
-from .crawl import CrawlResult
-from .fields import integer, mapping, objects, text
+from .crawl import parse_result
+from .fields import integer, objects, text
 from .scan_result import ScanResult
 
 
@@ -63,13 +63,8 @@ class ScanStatus:
             categories_total=integer(data.get("categoriesTotal")) or 0,
             elapsed_ms=integer(data.get("elapsedMs")) or 0,
             partial_findings=objects(data.get("partialFindings")),
-            result=_result(data["result"]) if completed else None,
+            result=parse_result(data["result"]) if completed else None,
             error=text(data.get("errorMessage")) or text(data.get("error")),
             failure_kind=text(data.get("failureKind")),
             raw=data,
         )
-
-
-def _result(data: dict[str, Any]) -> ScanResult:
-    crawled = bool(mapping(data.get("crawl")))
-    return CrawlResult.from_dict(data) if crawled else ScanResult.from_dict(data)

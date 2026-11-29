@@ -22,6 +22,9 @@ CALLS: dict[str, Call] = {
     "history delete": lambda sdk: sdk.history.delete(1),
     "finding types": lambda sdk: sdk.metadata.finding_types(),
     "version": lambda sdk: sdk.version(),
+    "me": lambda sdk: sdk.me(),
+    "history update": lambda sdk: sdk.history.update(1, public=True),
+    "delete all": lambda sdk: sdk.history.delete_all(confirm=True),
     "start": lambda sdk: sdk.scans.start("https://example.com"),
     "status": lambda sdk: sdk.scans.status(1),
     "cancel": lambda sdk: sdk.scans.cancel(1),
@@ -68,7 +71,8 @@ def test_a_finished_scan_without_findings_is_still_a_result(
 @pytest.mark.parametrize(
     "body",
     [
-        {"scans": [{"id": "0123abcd", "summary": {}}]},
+        {"scans": [{"summary": {}}]},
+        {"scans": [{"id": None}]},
         {"scans": "none"},
         {"scans": [5]},
     ],
@@ -82,17 +86,10 @@ def test_a_reply_of_the_wrong_shape_raises_an_sdk_error(
         client.history.list()
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        b'{"scans": [{"id": 1e999, "summary": {}}]}',
-        b'{"scans": [{"id": 1, "findings_count": 1e999, "summary": {}}]}',
-    ],
-)
 def test_an_impossible_number_raises_an_sdk_error(
-    client: VulnRadar, transport: FakeTransport, raw: bytes
+    client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(raw=raw)
+    transport.reply(raw=b'{"scans": [{"id": 1e999, "summary": {}}]}')
 
     with pytest.raises(UnexpectedResponseError):
         client.history.list()

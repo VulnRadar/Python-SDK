@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Self
 
-from .fields import integer, mapping, required_list, text, timestamp
+from .fields import integer, mapping, required_list, tags, text, timestamp
 from .findings import Finding
 from .summary import Summary
 
@@ -49,7 +49,7 @@ class ScanResult:
             "response_headers": mapping(data.get("responseHeaders")),
             "notes": text(data.get("notes")),
             "incomplete": _incomplete(data),
-            "tags": _tags(data.get("tags")),
+            "tags": tags(data.get("tags")),
             "raw": data,
         }
 
@@ -63,10 +63,3 @@ def _incomplete(data: dict[str, Any]) -> list[str]:
     if (integer(data.get("checksErrored")) or 0) > 0 and "page-checks" not in areas:
         areas.append("page-checks")
     return areas
-
-
-def _tags(value: object) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    names = (item.get("tag") if isinstance(item, dict) else item for item in value)
-    return [name for name in names if isinstance(name, str)]

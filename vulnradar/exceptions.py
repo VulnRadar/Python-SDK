@@ -178,6 +178,18 @@ class ScanTimeoutError(VulnRadarError):
         self.scan_id = scan_id
 
 
+class NoResultError(UnexpectedResponseError):
+    """Raised for a stored scan that has no result: it is running, or it failed."""
+
+    def __init__(self, scan_id: int | str, *, body: Mapping[str, Any] | None = None) -> None:
+        super().__init__(
+            f"Scan {scan_id} has no result: it is still running or it failed. "
+            "client.scans.status() says which; servers before 4.0 need the numeric id.",
+            body=body,
+        )
+        self.scan_id = scan_id
+
+
 class InvalidURLError(VulnRadarError):
     """Raised when a provided URL fails validation."""
 
