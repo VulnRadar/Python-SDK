@@ -14,8 +14,8 @@ class ScanResult:
     """A finished scan.
 
     Check ``incomplete`` before treating a scan without findings as clean: it
-    lists the areas the server could not check. Everything the server sent,
-    such as ``siteGrade`` or ``dnsRecords``, is in ``raw``.
+    lists what was not checked. Everything the server sent, such as
+    ``siteGrade`` or ``dnsRecords``, is in ``raw``.
     """
 
     url: str
@@ -48,17 +48,21 @@ class ScanResult:
             "public_id": text(data.get("scanPublicId")) or text(data.get("publicId")),
             "response_headers": mapping(data.get("responseHeaders")),
             "notes": text(data.get("notes")),
-            "incomplete": _incomplete(data.get("incomplete")),
+            "incomplete": _incomplete(data),
             "tags": _tags(data.get("tags")),
             "raw": data,
         }
 
 
-def _incomplete(value: object) -> list[str]:
+def _incomplete(data: dict[str, Any]) -> list[str]:
     # Anything here means part of the scan is missing, whatever shape it takes.
-    if not value:
-        return []
-    return [str(item) for item in value] if isinstance(value, list) else [str(value)]
+    value = data.get("incomplete")
+    items = value if isinstance(value, list) else [value]
+    areas = [str(item) for item in items] if value else []
+    # Servers before 4.0 count the checks that failed to run without listing them here.
+    if (integer(data.get("checksErrored")) or 0) > 0 and "page-checks" not in areas:
+        areas.append("page-checks")
+    return areas
 
 
 def _tags(value: object) -> list[str]:

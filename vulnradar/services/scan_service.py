@@ -99,7 +99,7 @@ class ScanService:
 
         Servers before 4.0 accept only the numeric id.
         """
-        return read_reply(ScanStatus.from_dict, self._http.get(_status_path(scan_id)))
+        return self._status(scan_id)
 
     def wait(
         self,
@@ -130,8 +130,11 @@ class ScanService:
         failures = 0
         while True:
             pause = poll_interval
+            # This loop does the retrying, so that one poll is one request and
+            # none is given longer than the wait has left (but at least a second).
+            allowed = min(self._http.timeout, max(deadline - time.monotonic(), 1.0))
             try:
-                status = self.status(scan_id)
+                status = self._status(scan_id, retries=0, timeout=allowed)
             except (NetworkError, ServerError, RateLimitError) as error:
                 failures += 1
                 asked = error.retry_after or 0
@@ -165,6 +168,12 @@ class ScanService:
             VulnRadarError: With status 409 if the scan has already finished.
         """
         read_reply(_confirm_cancelled, self._http.delete(_status_path(scan_id)))
+
+    def _status(
+        self, scan_id: int | str, *, retries: int | None = None, timeout: float | None = None
+    ) -> ScanStatus:
+        reply = self._http.get(_status_path(scan_id), retries=retries, timeout=timeout)
+        return read_reply(ScanStatus.from_dict, reply)
 
     def _start(self, path: str, payload: dict[str, Any]) -> ScanJob:
         return read_reply(ScanJob.from_dict, self._http.post(path, payload))

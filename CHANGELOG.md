@@ -29,12 +29,18 @@ dates on PyPI (UTC).
 ### Changed
 
 - The client calls the v3 API. `scan()` and `scan_crawl()` wait for the
-  background scan to finish, for 900 seconds unless `timeout` says otherwise.
+  background scan to finish, for 960 seconds unless `timeout` says otherwise.
 - Scanner names are checked before a scan is sent.
 - `ScanResult.duration` is now `duration_ms`, in milliseconds, and
   `scanned_at` is `None` when the server gives no time.
 - `CrawlResult` is a `ScanResult` with `pages`, `pages_discovered`,
   `pages_scanned`, `pages_skipped` and `pages_unreachable`.
+- `CrawlPage.duration` is now `duration_ms`, and `ScanResult`, `Finding` and
+  `CrawlPage` take different constructor arguments.
+- `incomplete` also holds `page-checks` when checks failed to run, and
+  `crawl-pages-not-scanned` when a crawl left pages out, for servers that do not
+  say so themselves.
+- Summary counts that are not numbers are an error.
 - An unfamiliar severity is `Severity.UNKNOWN`, not `info`.
 - Targets without a scheme, with punycode or underscore host names, or using any
   scheme the server knows are no longer rejected.
@@ -63,7 +69,7 @@ dates on PyPI (UTC).
 
 - `Finding.type`, which the server never sends, and `Finding.remediation`; use
   `fix_steps` and `remediation_status`.
-- `CrawlInfo` and `CrawlResult.crawl`.
+- `CrawlInfo`, `CrawlResult.crawl` and `CrawlPage.response_headers`.
 - `vulnradar.utils.parse_rate_limit_headers`, and the `VERSION_URL` and
   `RATE_LIMIT_*_HEADER` constants.
 

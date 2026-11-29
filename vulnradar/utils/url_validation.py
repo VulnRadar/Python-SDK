@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
 
 from ..exceptions import InvalidURLError
@@ -25,6 +26,8 @@ _SUPPORTED_SCHEMES = frozenset(
     }
 )
 _MAX_LENGTH = 2048
+# The servers add https:// to anything that does not start with a scheme.
+_HAS_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
 
 def validate_url(url: str) -> str:
@@ -37,23 +40,24 @@ def validate_url(url: str) -> str:
         url: The target address.
 
     Returns:
-        The address unchanged.
+        The address without surrounding blanks.
 
     Raises:
         InvalidURLError: If the address is empty, too long, holds blanks, has no
             host or uses an unsupported scheme.
     """
+    target = url.strip()
     if (
-        not url
-        or len(url) > _MAX_LENGTH
-        or any(char.isspace() or not char.isprintable() for char in url)
+        not target
+        or len(target) > _MAX_LENGTH
+        or any(char.isspace() or not char.isprintable() for char in target)
     ):
         raise InvalidURLError(url)
     try:
-        parsed = urlsplit(url if "://" in url else f"https://{url}")
+        parsed = urlsplit(target if _HAS_SCHEME.match(target) else f"https://{target}")
         _ = parsed.port  # raises ValueError for a port that is not a number
     except ValueError:
         raise InvalidURLError(url) from None
     if parsed.scheme not in _SUPPORTED_SCHEMES or not parsed.hostname:
         raise InvalidURLError(url)
-    return url
+    return target

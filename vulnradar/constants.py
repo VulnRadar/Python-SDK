@@ -10,7 +10,8 @@ DEFAULT_RETRY_BACKOFF: float = 0.5
 # A server asking for a longer wait than this is reported to the caller instead.
 MAX_RETRY_WAIT: float = 30.0
 
-DEFAULT_WAIT_TIMEOUT: float = 900.0  # the longest the server lets a crawl run
+# A minute past the longest the server lets a crawl run, to hear how it ended.
+DEFAULT_WAIT_TIMEOUT: float = 960.0
 DEFAULT_POLL_INTERVAL: float = 3.0
 MAX_FAILED_POLLS: int = 5
 

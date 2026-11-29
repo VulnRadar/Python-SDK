@@ -80,7 +80,7 @@ def completed(version: str = "3.9.2", **extra: Any) -> dict[str, Any]:
 
 
 def failed(version: str = "3.9.2", message: str = "The target did not answer.") -> dict[str, Any]:
-    body: dict[str, Any] = {**progress("failed"), "error": message}
+    body: dict[str, Any] = {**progress("failed"), "currentCategory": None, "error": message}
     del body["partialFindings"]
     if version == "4.0.0":
         body |= {"errorMessage": message, "failureKind": "unreachable"}
@@ -97,7 +97,7 @@ def crawl(version: str = "3.9.2") -> dict[str, Any]:
         "duration": 900,
     }
     details: dict[str, Any] = {
-        "pagesDiscovered": 3,
+        "pagesDiscovered": 4,
         "pagesScanned": 1,
         "pagesSkipped": 2,
         "pages": [page],

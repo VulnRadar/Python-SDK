@@ -125,7 +125,9 @@ if result.incomplete:
 ```
 
 A scan without findings is not necessarily clean: check `result.incomplete`, which lists
-the areas the server could not check. Findings your account marked as false positives are
+what was not checked. `page-checks` means some checks failed to run, and
+`crawl-pages-not-scanned` means a crawl left pages out, for example when your quota ran
+out. Findings your account marked as false positives are
 included, with `finding.suppressed` set.
 
 Scanner names are checked before anything is sent, because some servers accept a misspelt
@@ -146,6 +148,7 @@ print(status.state, status.categories_completed, status.categories_total)
 result = client.scans.wait(job.id, timeout=600)  # or client.scans.cancel(job.id)
 ```
 
+`scan()` and `wait()` wait 960 seconds unless you pass `timeout`.
 `wait()` raises `ScanFailedError` if the scan fails or is cancelled, and `ScanTimeoutError`
 if it is still running after `timeout` seconds. A scan that times out keeps running, so you
 can wait for it again. Errors raised while waiting carry the scan's id in `scan_id`.
@@ -157,7 +160,7 @@ can wait for it again. Errors raised while waiting carry the scan's id in `scan_
 | `url` | `str` | Scanned address |
 | `findings` | `list[Finding]` | Security findings |
 | `summary` | `Summary` | Finding counts by severity |
-| `incomplete` | `list[str]` | Areas that were not checked |
+| `incomplete` | `list[str]` | What was not checked |
 | `scanned_at` | `datetime \| None` | When the scan ran |
 | `duration_ms` | `int \| None` | How long it took, in milliseconds |
 | `scan_history_id` | `int \| None` | Id in your scan history |

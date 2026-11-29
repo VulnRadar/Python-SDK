@@ -25,6 +25,5 @@ class DiscoveryService:
             InvalidURLError: If the URL is malformed.
             AuthenticationError: If the API key is invalid.
         """
-        validate_url(url)
-        data = self._http.post("/scan/crawl/discover", {"url": url})
+        data = self._http.post("/scan/crawl/discover", {"url": validate_url(url)})
         return read_reply(DiscoveryResult.from_dict, data)

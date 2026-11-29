@@ -123,7 +123,8 @@ def test_a_crawl_returns_its_pages(
         "scanners": ["headers"],
     }
     assert isinstance(result, CrawlResult)
-    assert (result.pages_discovered, result.pages_scanned, result.pages_skipped) == (3, 1, 2)
+    assert (result.pages_discovered, result.pages_scanned, result.pages_skipped) == (4, 1, 2)
+    assert result.incomplete == ["crawl-pages-not-scanned"]
     assert result.pages[0].url == "https://example.com/login"
     assert result.pages[0].summary.medium == 1
     assert result.pages[0].scan_history_id == 4712
@@ -363,3 +364,55 @@ def test_a_start_reply_without_a_scan_number_is_an_error(
 
     with pytest.raises(UnexpectedResponseError):
         client.scans.start("https://example.com")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.exceptions.ConnectionError(),
+        requests.exceptions.ReadTimeout(),
+    ],
+)
+def test_a_poll_is_not_retried_underneath_the_wait(
+    client: VulnRadar, transport: FakeTransport, clock: Clock, failure: Exception
+) -> None:
+    transport.fail(failure)
+
+    with pytest.raises(NetworkError):
+        client.scans.wait(4711, timeout=600)
+
+    assert len(transport.sent) == 5
+
+
+def test_a_busy_server_is_asked_once_per_poll(
+    client: VulnRadar, transport: FakeTransport, clock: Clock
+) -> None:
+    transport.reply(503, {"error": "paused"}, headers={"Retry-After": "30"})
+
+    with pytest.raises(ServerError):
+        client.scans.wait(4711, timeout=600)
+
+    assert len(transport.sent) == 5
+    assert clock.sleeps == [30.0, 30.0, 30.0, 30.0]
+
+
+def test_a_request_is_not_given_longer_than_the_wait_has_left(
+    client: VulnRadar, transport: FakeTransport, clock: Clock
+) -> None:
+    transport.reply(body=samples.progress())
+
+    with pytest.raises(ScanTimeoutError):
+        client.scans.wait(4711, timeout=40, poll_interval=15)
+
+    # 40, 25 and 10 seconds were left; the last look happens at the deadline.
+    assert transport.timeouts_used == [30.0, 25.0, 10.0, 1.0]
+
+
+def test_asking_for_status_directly_still_retries(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(502, {"error": "bad gateway"})
+    transport.reply(body=samples.progress())
+
+    assert client.scans.status(4711).state == ScanState.RUNNING
+    assert len(transport.sent) == 2

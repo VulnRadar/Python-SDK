@@ -78,9 +78,20 @@ class HTTPClient:
             # would receive the request, key and all, unencrypted.
             self._session.trust_env = False
 
-    def get(self, path: str) -> dict[str, Any]:
-        """Read from an API path such as '/history'."""
-        return self._request("GET", self._config.base_url + path)
+    @property
+    def timeout(self) -> float:
+        """Seconds a request is given by default."""
+        return self._config.timeout
+
+    def get(
+        self, path: str, *, retries: int | None = None, timeout: float | None = None
+    ) -> dict[str, Any]:
+        """Read from an API path such as '/history'.
+
+        ``retries`` and ``timeout`` replace the client's own for this request.
+        """
+        url = self._config.base_url + path
+        return self._request("GET", url, retries=retries, timeout=timeout)
 
     def get_version(self) -> dict[str, Any]:
         """Read the version endpoint, which sits beside the versioned API.
@@ -103,13 +114,19 @@ class HTTPClient:
         method: str,
         url: str,
         json: dict[str, Any] | None = None,
+        retries: int | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
+        if retries is None:
+            retries = self._config.retries
+        if timeout is None:
+            timeout = self._config.timeout
         # Only reads are repeated: sending a scan twice runs it, and counts it, twice.
-        attempts = 1 + (self._config.retries if method == "GET" else 0)
+        attempts = 1 + (retries if method == "GET" else 0)
         attempt = 1
         while True:
             try:
-                return self._send(method, url, json)
+                return self._send(method, url, json, timeout)
             except (NetworkError, ServerError) as error:
                 wait = error.retry_after
                 if wait is None:
@@ -119,34 +136,37 @@ class HTTPClient:
             time.sleep(wait)
             attempt += 1
 
-    def _send(self, method: str, url: str, json: dict[str, Any] | None) -> dict[str, Any]:
+    def _send(
+        self, method: str, url: str, json: dict[str, Any] | None, timeout: float
+    ) -> dict[str, Any]:
         try:
             response = self._session.request(
                 method,
                 url,
                 json=json,
-                timeout=self._config.timeout,
+                timeout=timeout,
                 # A redirect could carry the key somewhere it was never meant to go.
                 allow_redirects=False,
             )
         except requests.exceptions.RequestException as error:
-            failure = self._network_failure(method, error)
+            failure = _network_failure(method, error, timeout)
         else:
             return _read(response)
         # Raised outside the except block so the requests error is not attached
         # to it: that error holds the request, and the request holds the key.
         raise failure
 
-    def _network_failure(
-        self, method: str, error: requests.exceptions.RequestException
-    ) -> NetworkError:
-        name = type(error).__name__
-        if not isinstance(error, requests.exceptions.Timeout):
-            return NetworkError(f"The request did not complete ({name}).")
-        message = f"No answer within {self._config.timeout} seconds ({name})."
-        if method != "GET":
-            message += " The request may still have been carried out."
-        return RequestTimeoutError(message)
+
+def _network_failure(
+    method: str, error: requests.exceptions.RequestException, timeout: float
+) -> NetworkError:
+    name = type(error).__name__
+    if not isinstance(error, requests.exceptions.Timeout):
+        return NetworkError(f"The request did not complete ({name}).")
+    message = f"No answer within {timeout:g} seconds ({name})."
+    if method != "GET":
+        message += " The request may still have been carried out."
+    return RequestTimeoutError(message)
 
 
 def _read(response: Response) -> dict[str, Any]:

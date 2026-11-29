@@ -15,6 +15,7 @@ from vulnradar.utils import validate_url
         "ssh://example.com",
         "mongodb://db.example.com:27017",
         "example.com",
+        "example.com/?next=https://elsewhere.example",
         "example.com/path",
         "https://xn--bcher-kva.xn--p1ai",
         "http://my_host.example.com",
@@ -35,7 +36,7 @@ def test_web_addresses_are_accepted(url: str) -> None:
         "file:///etc/passwd",
         "https://[oops",
         "https://exa mple.com",
-        "https://example.com/\n",
+        "https://example.com/a b",
         "https://" + "a" * 2048,
     ],
 )
@@ -44,3 +45,8 @@ def test_other_input_is_rejected(url: str) -> None:
         validate_url(url)
 
     assert caught.value.url == url
+
+
+@pytest.mark.parametrize("url", ["  https://example.com  ", "https://example.com/\n"])
+def test_surrounding_blanks_are_trimmed(url: str) -> None:
+    assert validate_url(url) == url.strip()

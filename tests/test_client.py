@@ -92,3 +92,11 @@ def test_an_invalid_target_is_rejected_before_anything_is_sent(
         getattr(client, method)("not a url")
 
     assert transport.sent == []
+
+
+def test_the_trimmed_target_is_what_gets_sent(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body={"urls": []})
+
+    client.discover_urls("  https://example.com  ")
+
+    assert transport.sent_json() == {"url": "https://example.com"}

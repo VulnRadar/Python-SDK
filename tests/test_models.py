@@ -101,3 +101,74 @@ def test_a_crawl_result_is_a_scan_result_with_pages() -> None:
 def test_a_delete_without_a_message_gets_one() -> None:
     assert DeleteScanResult.from_dict({"success": True}).message == "Scan deleted successfully"
     assert DeleteScanResult.from_dict({"success": False}).message == ""
+
+
+def crawled(**counts: object) -> CrawlResult:
+    body = samples.crawl()["result"]
+    body["crawl"] |= counts
+    return CrawlResult.from_dict(body)
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [
+        # The daily quota cut the page list short before the crawl began.
+        {"pagesDiscovered": 10, "pagesScanned": 2, "pagesSkipped": 8},
+        # It ran out partway: the dropped pages are counted nowhere.
+        {"pagesDiscovered": 10, "pagesScanned": 2, "pagesSkipped": 0},
+        {"pagesDiscovered": 1, "pagesScanned": 1, "pagesSkipped": 1},
+        {
+            "pagesDiscovered": 1,
+            "pagesScanned": 1,
+            "pagesSkipped": 0,
+            "pagesUnreachable": [{"url": "https://example.com/gone", "reason": "404"}],
+        },
+    ],
+)
+def test_a_crawl_that_left_pages_out_is_incomplete(counts: dict[str, object]) -> None:
+    assert crawled(**counts).incomplete == ["crawl-pages-not-scanned"]
+
+
+def test_a_crawl_of_every_page_is_complete() -> None:
+    assert crawled(pagesDiscovered=1, pagesScanned=1, pagesSkipped=0).incomplete == []
+
+
+def test_the_servers_own_crawl_marker_is_enough() -> None:
+    body = samples.crawl("4.0.0")["result"] | {"incomplete": ["crawl-quota-limit"]}
+
+    assert CrawlResult.from_dict(body).incomplete == ["crawl-quota-limit"]
+
+
+@pytest.mark.parametrize(
+    ("extra", "incomplete"),
+    [
+        ({"checksErrored": 3}, ["page-checks"]),
+        ({"checksErrored": 0}, []),
+        ({"checksErrored": 2, "incomplete": ["dns", "page-checks"]}, ["dns", "page-checks"]),
+        ({"checksErrored": 1, "incomplete": ["dns"]}, ["dns", "page-checks"]),
+    ],
+)
+def test_checks_that_failed_to_run_make_a_scan_incomplete(
+    extra: dict[str, object], incomplete: list[str]
+) -> None:
+    assert ScanResult.from_dict(samples.result() | extra).incomplete == incomplete
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [
+        {"total": None},
+        {"total": "many"},
+        {"total": 1, "critical": "one"},
+        {"total": 1, "high": None},
+    ],
+)
+def test_a_summary_with_unreadable_counts_is_refused(counts: dict[str, object]) -> None:
+    with pytest.raises(TypeError):
+        ScanResult.from_dict(samples.result(summary=counts))
+
+
+def test_counts_written_as_text_become_numbers() -> None:
+    result = ScanResult.from_dict(samples.result(summary={"total": "2", "high": "2"}))
+
+    assert (result.summary.total, result.summary.high, result.summary.low) == (2, 2, 0)
