@@ -217,6 +217,63 @@ for url in discovery.urls:
 
 ---
 
+## More Scanning
+
+```python
+# Queue many addresses. Wait for each with client.scans.wait(entry["scanId"]).
+queued = client.scans.bulk(["https://example.com", "https://example.org"])
+for entry in queued["results"]:
+    print(entry["url"], entry.get("scanId") or entry.get("error"))
+
+# Scan while signed in. This returns when the scan is done.
+result = client.scans.authenticated(
+    "https://example.com/account",
+    {"method": "header", "headerName": "Authorization", "headerValue": "Bearer ..."},
+)
+print(result.summary.total, result.incomplete)
+
+names = client.discovery.subdomains("example.com")["subdomains"]
+verdict = client.reputation("example.com")
+demo = client.demo_scan("example.com")  # a few per day per network address
+```
+
+The login is sent to the server as you give it: `form` with `username` and `password`
+(your domain must be verified; `loginUrl` and the field names are optional), `header`
+with `headerValue`, or `cookie` with `cookies` as a list of `name` and `value`. If the
+session was lost, `result.incomplete` includes `authenticated-session`.
+
+`bulk()`, `subdomains()` and `reputation()` return the server's reply as a dictionary.
+A reputation that is not `known` does not mean a host is safe.
+
+With the server's AI turned on, you can review findings and summarise a scan:
+
+```python
+reviewed = client.scans.verify(123)
+text = client.history.summary(123)
+```
+
+---
+
+## Webhooks
+
+Check each delivery against your webhook's secret, using the raw request body:
+
+```python
+from vulnradar import verify_webhook
+
+
+def handle(body: bytes, headers: dict[str, str]) -> int:
+    if not verify_webhook("your-webhook-secret", body, headers):
+        return 401
+    return 204
+```
+
+Servers from 4.0 also sign a timestamp. If yours does, pass `require_timestamp=True`, so
+an old delivery cannot be sent to you again. Deliveries can be repeated, so make your
+handler safe to run twice. Before 4.0, test deliveries are not signed.
+
+---
+
 ## Scan History
 
 GitHub repository scans are not part of this history.

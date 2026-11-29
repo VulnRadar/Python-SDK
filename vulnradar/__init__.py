@@ -39,6 +39,7 @@ from .models import (
     VersionInfo,
 )
 from .services.scan_service import ScanOptions
+from .webhooks import verify_webhook
 
 __all__ = [
     "Account",
@@ -81,4 +82,5 @@ __all__ = [
     "VersionInfo",
     "VulnRadar",
     "VulnRadarError",
+    "verify_webhook",
 ]

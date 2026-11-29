@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
-from typing import Unpack
+from typing import Any, Unpack
 
 from .config import VulnRadarConfig
 from .constants import (
@@ -12,6 +12,7 @@ from .constants import (
     DEFAULT_RETRIES,
     DEFAULT_TIMEOUT,
     DEFAULT_WAIT_TIMEOUT,
+    SLOW_REQUEST_TIMEOUT,
 )
 from .exceptions import UnexpectedResponseError
 from .http import HTTPClient
@@ -19,11 +20,12 @@ from .models.account import Account
 from .models.crawl import CrawlResult, DiscoveryResult
 from .models.scan_result import ScanResult
 from .models.version import VersionInfo
-from .replies import read_reply
+from .replies import read_reply, require
 from .services.discovery_service import DiscoveryService
 from .services.history_service import HistoryService
 from .services.metadata_service import MetadataService
 from .services.scan_service import ScanOptions, ScanService, check_positive
+from .utils.url_validation import with_scheme
 
 
 class VulnRadar:
@@ -165,6 +167,34 @@ class VulnRadar:
             A DiscoveryResult with a list of discovered URLs.
         """
         return self._discovery_service.discover_urls(url)
+
+    @property
+    def discovery(self) -> DiscoveryService:
+        """Find a site's pages and subdomains."""
+        return self._discovery_service
+
+    def reputation(self, host: str, *, url: str | None = None) -> dict[str, Any]:
+        """What public scans say about a host.
+
+        Args:
+            host: A host name such as ``example.com``.
+            url: A page, to look for a scan of exactly that address.
+
+        Returns:
+            The server's reply. ``known`` is False if there is nothing to go on,
+            which does not mean the host is safe.
+        """
+        params = {"host": host} if url is None else {"host": host, "url": url}
+        return read_reply(require("known", bool), self._http.get("/scan/reputation", params=params))
+
+    def demo_scan(self, url: str) -> ScanResult:
+        """The public demo scan, a few per day for each network address.
+
+        ``raw`` holds how many are left in ``remaining``.
+        """
+        payload = {"url": with_scheme(url)}
+        reply = self._http.post("/demo-scan", payload, timeout=SLOW_REQUEST_TIMEOUT)
+        return read_reply(ScanResult.from_dict, reply)
 
     def me(self) -> Account:
         """The account the API key belongs to. A good way to test a key."""

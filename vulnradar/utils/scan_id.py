@@ -6,7 +6,7 @@ import re
 _SCAN_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
-def scan_id_segment(scan_id: int | str) -> str:
+def scan_id_segment(scan_id: int | str, name: str = "scan id") -> str:
     """Return a scan id that is safe to put in an address.
 
     Raises:
@@ -14,5 +14,5 @@ def scan_id_segment(scan_id: int | str) -> str:
     """
     text = str(scan_id)
     if not _SCAN_ID.fullmatch(text):
-        raise ValueError(f"Not a valid scan id: {text!r}")
+        raise ValueError(f"Not a valid {name}: {text!r}")
     return text

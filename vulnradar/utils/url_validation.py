@@ -30,6 +30,12 @@ _MAX_LENGTH = 2048
 _HAS_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
 
+def with_scheme(url: str) -> str:
+    """Like validate_url, adding ``https://`` for the calls that need a scheme."""
+    target = validate_url(url)
+    return target if _HAS_SCHEME.match(target) else f"https://{target}"
+
+
 def validate_url(url: str) -> str:
     """Reject a target no server could scan. The server has the final say.
 

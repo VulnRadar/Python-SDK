@@ -31,6 +31,11 @@ dates on PyPI (UTC).
   `ReportFormat`.
 - `client.me()` returns the `Account` behind the key, and
   `metadata.plan_limits()` the published plan limits.
+- Bulk and signed-in scans (`scans.bulk()`, `scans.authenticated()`), AI review
+  (`scans.verify()`, `verify_batch()`, `history.summary()`), subdomain search
+  (`discovery.subdomains()`, `subdomain_progress()`), `reputation()`,
+  `demo_scan()` and `verify_webhook()`.
+- `incomplete` holds `authenticated-session` when a login was lost.
 - `NoResultError` for a stored scan that is still running or failed, raised by
   `history.get()` and `history.report()`. A `Report` says what the scan did not
   check in `incomplete`.
@@ -67,6 +72,7 @@ dates on PyPI (UTC).
   scheme the server knows are no longer rejected.
 - `retries` counts the attempts after the first, with a default of 2, and only
   reads are retried.
+- `discover_urls()` adds `https://` to an address without a scheme.
 - A web page in reply raises `UnexpectedResponseError`, not
   `AuthenticationError`.
 - A reply without the fields a result needs raises `UnexpectedResponseError`
