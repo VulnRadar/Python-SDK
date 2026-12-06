@@ -3,17 +3,19 @@ from __future__ import annotations
 import platform
 import re
 import time
+import zlib
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
+import urllib3.exceptions
 from requests import PreparedRequest, Response, Session
 from requests.auth import AuthBase
 
 from ._version import __version__
 from .config import VulnRadarConfig
-from .constants import MAX_RETRY_WAIT
+from .constants import BODY_TIME_LIMIT, MAX_FILE_BYTES, MAX_JSON_BYTES, MAX_RETRY_WAIT
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
@@ -68,6 +70,8 @@ class HTTPClient:
         self._session.headers.update(
             {
                 "Accept": "application/json",
+                # Only what _read_body can unpack one piece at a time.
+                "Accept-Encoding": "gzip, deflate",
                 "User-Agent": (
                     f"vulnradar-python/{__version__} python/{platform.python_version()}"
                 ),
@@ -108,7 +112,9 @@ class HTTPClient:
         The headers can be looked up in any case.
         """
         url = self._config.base_url + path
-        reply = self._request("GET", url, params=params, headers={"Accept": "*/*"})
+        reply = self._request(
+            "GET", url, params=params, headers={"Accept": "*/*"}, max_bytes=MAX_FILE_BYTES
+        )
         if not reply.content:
             raise _unreadable(reply, "The server sent an empty file.")
         return reply.content, reply.headers
@@ -150,6 +156,7 @@ class HTTPClient:
         headers: dict[str, str] | None = None,
         retries: int | None = None,
         timeout: float | None = None,
+        max_bytes: int | None = None,
     ) -> Response:
         if retries is None:
             retries = self._config.retries
@@ -161,7 +168,13 @@ class HTTPClient:
         while True:
             try:
                 return self._send(
-                    method, url, json=json, params=params, headers=headers, timeout=timeout
+                    method,
+                    url,
+                    json=json,
+                    params=params,
+                    headers=headers,
+                    timeout=timeout,
+                    max_bytes=max_bytes,
                 )
             except (NetworkError, ServerError) as error:
                 wait = error.retry_after
@@ -181,6 +194,7 @@ class HTTPClient:
         params: dict[str, str] | None,
         headers: dict[str, str] | None,
         timeout: float,
+        max_bytes: int | None,
     ) -> Response:
         try:
             response = self._session.request(
@@ -192,8 +206,11 @@ class HTTPClient:
                 timeout=timeout,
                 # A redirect could carry the key somewhere it was never meant to go.
                 allow_redirects=False,
+                # The body is read below, with a limit.
+                stream=True,
             )
-        except requests.exceptions.RequestException as error:
+            _read_body(response, MAX_JSON_BYTES if max_bytes is None else max_bytes)
+        except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError) as error:
             failure = _network_failure(method, error, timeout)
         else:
             return _checked(response)
@@ -202,16 +219,75 @@ class HTTPClient:
         raise failure
 
 
-def _network_failure(
-    method: str, error: requests.exceptions.RequestException, timeout: float
-) -> NetworkError:
+def _network_failure(method: str, error: Exception, timeout: float) -> NetworkError:
     name = type(error).__name__
-    if not isinstance(error, requests.exceptions.Timeout):
+    if not isinstance(error, requests.exceptions.Timeout | urllib3.exceptions.TimeoutError):
         return NetworkError(f"The request did not complete ({name}).")
     message = f"No answer within {timeout:g} seconds ({name})."
     if method != "GET":
         message += " The request may still have been carried out."
     return RequestTimeoutError(message)
+
+
+def _read_body(response: Response, limit: int) -> None:
+    """Read the reply's body into the response, within a size and a time limit.
+
+    A file is allowed ``limit``; the body of a reply that is not a success is
+    only ever an error message, so it gets the size of a JSON reply.
+    """
+    status = response.status_code
+    if 300 <= status < 400:
+        response.close()  # only its headers are used
+        return
+    if status >= 400:
+        limit = min(limit, MAX_JSON_BYTES)
+    too_large = f"The server's reply is too large (over {limit} bytes)."
+    body = bytearray()
+    try:
+        declared = response.headers.get("Content-Length", "")
+        if declared.isdigit() and int(declared) > limit:
+            raise _unreadable(response, too_large)
+        unpacker = _unpacker(response)
+        deadline = time.monotonic() + BODY_TIME_LIMIT
+        # One network read at a time and no unpacking inside it: a larger read
+        # waits until it is full, and unpacking can read on until it has output,
+        # so a server sending a little now and then would never let either end.
+        while chunk := response.raw.read1(65536, decode_content=False):
+            if unpacker is None:
+                body += chunk
+            else:
+                try:
+                    body += unpacker.decompress(chunk, limit - len(body) + 1)
+                except zlib.error:
+                    raise _unreadable(
+                        response, "The server's reply could not be unpacked."
+                    ) from None
+            if len(body) > limit:
+                raise _unreadable(response, too_large)
+            if time.monotonic() > deadline:
+                raise _unreadable(
+                    response,
+                    f"The server's reply is arriving too slow (over {BODY_TIME_LIMIT:g} seconds).",
+                )
+        if unpacker is not None and not unpacker.eof:
+            raise _unreadable(response, "The server's reply was cut short.")
+    finally:
+        response.close()
+    response._content = bytes(body)
+
+
+def _unpacker(response: Response) -> Any:
+    """The decompressor for the reply's Content-Encoding, or None if it has none."""
+    encoding = response.headers.get("Content-Encoding", "").strip().lower()
+    if encoding in ("", "identity"):
+        return None
+    if encoding in ("gzip", "x-gzip"):
+        return zlib.decompressobj(16 + zlib.MAX_WBITS)
+    if encoding == "deflate":
+        return zlib.decompressobj()
+    raise _unreadable(
+        response, f"The server's reply uses an encoding that was not asked for ({encoding[:20]})."
+    )
 
 
 def _checked(response: Response) -> Response:

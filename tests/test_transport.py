@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import gzip
+import io
+import json
 import time
+import zlib
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
+from urllib3.exceptions import DecodeError, ProtocolError, ReadTimeoutError
+from urllib3.response import HTTPResponse
 
 import vulnradar
+from tests import samples
 from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
 from vulnradar import (
@@ -18,6 +27,7 @@ from vulnradar import (
     UnexpectedResponseError,
     VulnRadar,
     VulnRadarError,
+    http,
 )
 
 
@@ -234,3 +244,191 @@ def test_a_deeply_nested_reply_raises_an_sdk_error(
 
     with pytest.raises(VulnRadarError):
         client.history.list()
+
+
+class Pieces:
+    """A body that arrives in pieces, like the stream of a real reply."""
+
+    def __init__(self, chunks: Iterable[bytes], on_chunk: Callable[[], None] | None = None) -> None:
+        self._chunks = iter(chunks)
+        self._on_chunk = on_chunk
+        self.served = 0
+        self.closed = False
+
+    def read1(self, amt: int | None = None, decode_content: bool | None = None) -> bytes:
+        chunk = next(self._chunks, b"")
+        self.served += len(chunk)
+        if self._on_chunk:
+            self._on_chunk()
+        return chunk
+
+    def close(self) -> None:
+        self.closed = True
+
+    def release_conn(self) -> None:
+        pass
+
+
+def gzipped(data: bytes) -> HTTPResponse:
+    return HTTPResponse(body=io.BytesIO(gzip.compress(data)), preload_content=False)
+
+
+def test_a_reply_that_unpacks_to_far_more_is_dropped(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 100_000)
+    transport.reply_stream(
+        gzipped(b"[" + b"0," * 3_000_000 + b"0]"), headers={"Content-Encoding": "gzip"}
+    )
+
+    with pytest.raises(UnexpectedResponseError, match="too large"):
+        client.history.list()
+
+    assert len(transport.sent) == 1
+
+
+def test_a_packed_reply_is_unpacked(client: VulnRadar, transport: FakeTransport) -> None:
+    packed = gzip.compress(json.dumps(samples.history_entry()).encode())
+    transport.reply_stream(
+        HTTPResponse(body=io.BytesIO(packed), preload_content=False),
+        headers={"Content-Encoding": "gzip"},
+    )
+
+    assert client.history.get(4711).raw == samples.history_entry()
+
+
+def test_a_deflate_reply_is_unpacked(client: VulnRadar, transport: FakeTransport) -> None:
+    packed = zlib.compress(json.dumps(samples.history_entry()).encode())
+    transport.reply_stream(
+        HTTPResponse(body=io.BytesIO(packed), preload_content=False),
+        headers={"Content-Encoding": "deflate"},
+    )
+
+    assert client.history.get(4711).raw == samples.history_entry()
+
+
+def test_an_encoding_that_was_not_asked_for_is_refused(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={}, headers={"Content-Encoding": "br"})
+
+    with pytest.raises(UnexpectedResponseError, match="br"):
+        client.history.list()
+
+
+def test_a_packed_reply_that_is_cut_short_is_refused(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(
+        raw=gzip.compress(b"{" + b" " * 500 + b"}")[:-12], headers={"Content-Encoding": "gzip"}
+    )
+
+    with pytest.raises(UnexpectedResponseError, match="cut short"):
+        client.history.list()
+
+
+def test_packed_pieces_that_unpack_to_nothing_do_not_stop_the_clock(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(http, "BODY_TIME_LIMIT", 5.0)
+    empty_blocks = zlib.compressobj()
+    pieces = [
+        empty_blocks.compress(b"") + empty_blocks.flush(zlib.Z_FULL_FLUSH) for _ in range(100)
+    ]
+    body = Pieces(pieces, on_chunk=lambda: now.__setitem__(0, now[0] + 1.0))
+    transport.reply_stream(body, headers={"Content-Encoding": "deflate"})
+
+    with pytest.raises(UnexpectedResponseError, match="too slow"):
+        client.history.list()
+
+    assert now[0] == 106.0
+
+
+def test_only_encodings_the_client_can_check_are_asked_for(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={})
+    with pytest.raises(UnexpectedResponseError):
+        client.history.list()
+
+    assert transport.sent[0].headers["Accept-Encoding"] == "gzip, deflate"
+
+
+def test_a_reply_declared_too_large_is_not_read(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    body = Pieces([b"{}"])
+    transport.reply_stream(body, headers={"Content-Length": "5000"})
+
+    with pytest.raises(UnexpectedResponseError, match="too large"):
+        client.history.list()
+
+    assert (body.served, body.closed) == (0, True)
+
+
+def test_a_large_error_reply_is_dropped_too(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    transport.reply_stream(Pieces([b"x" * 600, b"x" * 600]), status=500)
+
+    with pytest.raises(UnexpectedResponseError, match="too large"):
+        client.history.delete(1)
+
+
+def test_a_download_may_be_larger_than_a_json_reply(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    monkeypatch.setattr(http, "MAX_FILE_BYTES", 5000)
+    transport.reply(body=samples.history_entry())
+    transport.reply_stream(Pieces([b"%PDF" + b"x" * 2000] * 2), content_type="application/pdf")
+
+    assert len(client.history.report(4711).content) == 4008
+
+
+def test_a_download_over_the_file_limit_is_dropped(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_FILE_BYTES", 5000)
+    transport.reply(body=samples.history_entry())
+    transport.reply_stream(Pieces([b"x" * 3000] * 2), content_type="application/pdf")
+
+    with pytest.raises(UnexpectedResponseError, match="too large"):
+        client.history.report(4711)
+
+
+def test_a_reply_that_never_finishes_arriving_is_dropped(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(http, "BODY_TIME_LIMIT", 5.0)
+    body = Pieces([b" "] * 1000, on_chunk=lambda: now.__setitem__(0, now[0] + 1.0))
+    transport.reply_stream(body)
+
+    with pytest.raises(UnexpectedResponseError, match="too slow"):
+        client.history.list()
+
+    assert (body.served, body.closed) == (6, True)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ProtocolError("cut off"), ReadTimeoutError(None, "", "slow"), DecodeError("bad")],  # type: ignore[arg-type]
+)
+def test_a_body_that_breaks_off_is_an_sdk_error(
+    client: VulnRadar, transport: FakeTransport, failure: Exception
+) -> None:
+    def broken(*args: object, **kwargs: object) -> bytes:
+        raise failure
+
+    transport.reply_stream(SimpleNamespace(read1=broken, close=lambda: None))
+
+    with pytest.raises(VulnRadarError) as caught:
+        client.history.list()
+
+    assert caught.value.__context__ is None

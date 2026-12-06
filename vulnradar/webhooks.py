@@ -23,6 +23,10 @@ def verify_webhook(
 
     Deliveries a server sends as a test are unsigned before 4.0.
 
+    A valid signature does not make a delivery new. It can be sent again for as long
+    as ``tolerance`` allows, and servers repeat deliveries too, so keep the
+    ``X-VulnRadar-Delivery`` header of each one you handled and ignore a repeat.
+
     Args:
         secret: The webhook's secret, exactly as shown.
         body: The raw request body. A parsed and re-encoded body will not match.

@@ -50,7 +50,7 @@ def validate_url(url: str) -> str:
 
     Raises:
         InvalidURLError: If the address is empty, too long, holds blanks, has no
-            host or uses an unsupported scheme.
+            host, holds a user name or password, or uses an unsupported scheme.
     """
     target = url.strip()
     if (
@@ -64,6 +64,13 @@ def validate_url(url: str) -> str:
         _ = parsed.port  # raises ValueError for a port that is not a number
     except ValueError:
         raise InvalidURLError(url) from None
+    if "@" in parsed.netloc:
+        # The server would store the address with its history and show it back.
+        raise InvalidURLError(
+            url,
+            "Scanning an authenticated address is not supported: leave the user name "
+            "and password out of it.",
+        )
     if parsed.scheme not in _SUPPORTED_SCHEMES or not parsed.hostname:
         raise InvalidURLError(url)
     return target
