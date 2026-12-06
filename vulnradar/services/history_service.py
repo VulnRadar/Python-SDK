@@ -15,6 +15,7 @@ from ..utils.scan_id import scan_id_segment
 
 _PAGE_SIZE = 100  # the most the server returns at once
 _MAX_NOTES = 2000
+_MAX_IDLE_PAGES = 3  # pages in a row with nothing new
 
 
 def _scan_path(scan_id: int | str) -> str:
@@ -61,7 +62,7 @@ class HistoryService:
         Raises:
             UnexpectedResponseError: If the server keeps sending the same page.
         """
-        offset = 0
+        offset = idle = 0
         seen: set[str] = set()
         while True:
             page = self.list(limit=_PAGE_SIZE, offset=offset, query=query, tag=tag)
@@ -69,7 +70,9 @@ class HistoryService:
                 return
             # A scan made in the meantime pushes one onto the next page again.
             new = [scan for scan in page.scans if scan.id not in seen]
-            if page.offset != offset or not new:
+            idle = 0 if new else idle + 1
+            # A server without paging answers with another offset, or never moves on.
+            if page.offset != offset or idle >= _MAX_IDLE_PAGES:
                 # Carrying on would spend the key's quota on one page for ever.
                 raise UnexpectedResponseError(
                     f"The server is not moving through the history (asked for scans from {offset})."
