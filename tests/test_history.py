@@ -331,17 +331,11 @@ def test_a_report_says_what_the_scan_did_not_check(
     assert client.history.report(4711).incomplete == ["dns"]
 
 
-@pytest.mark.parametrize("echoed_offset", [0, None])
-def test_iterating_does_not_loop_on_a_server_without_paging(
-    client: VulnRadar, transport: FakeTransport, echoed_offset: int | None
+def test_iterating_stops_on_a_server_that_ignores_the_offset(
+    client: VulnRadar, transport: FakeTransport
 ) -> None:
     rows = [samples.history_row("1" * 32), samples.history_row("2" * 32)]
-    first = samples.history_page(*rows, matched=500)
-    transport.reply(body=first)
-    again = samples.history_page(*rows, offset=2, matched=500)
-    if echoed_offset is not None:
-        again["offset"] = echoed_offset
-    transport.reply(body=again)
+    transport.reply(body=samples.history_page(*rows, matched=500))
     seen = []
 
     with pytest.raises(UnexpectedResponseError, match="moving through"):
@@ -350,6 +344,31 @@ def test_iterating_does_not_loop_on_a_server_without_paging(
 
     assert seen == ["1", "2"]
     assert len(transport.sent) == 2
+
+
+def test_iterating_gives_up_if_page_after_page_holds_nothing_new(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    rows = [samples.history_row("1" * 32), samples.history_row("2" * 32)]
+    for offset in (0, 2, 4, 6):
+        transport.reply(body=samples.history_page(*rows, offset=offset, matched=500))
+
+    with pytest.raises(UnexpectedResponseError, match="moving through"):
+        list(client.history.iterate())
+
+    assert len(transport.sent) == 4
+
+
+def test_iterating_passes_a_page_of_scans_that_only_moved(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    # Exactly a page of new scans between two requests repeats the page before.
+    first = [samples.history_row("1" * 32), samples.history_row("2" * 32)]
+    transport.reply(body=samples.history_page(*first, matched=5))
+    transport.reply(body=samples.history_page(*first, offset=2, matched=5))
+    transport.reply(body=samples.history_page(samples.history_row("3" * 32), offset=4))
+
+    assert [scan.id[0] for scan in client.history.iterate()] == ["1", "2", "3"]
 
 
 def test_iterating_goes_on_after_a_full_page_even_if_the_count_is_wrong(
