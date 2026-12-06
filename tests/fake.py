@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 from typing import Any
 
 from requests import PreparedRequest, Response
 from requests.adapters import BaseAdapter
+from urllib3.response import HTTPResponse
 
 
 class FakeTransport(BaseAdapter):
@@ -21,6 +23,7 @@ class FakeTransport(BaseAdapter):
         self.proxies_used: list[dict[str, str]] = []
         self.timeouts_used: list[float] = []
         self._outcomes: list[Response | Exception] = []
+        self._bodies: dict[Response, bytes] = {}
 
     def reply(
         self,
@@ -33,7 +36,23 @@ class FakeTransport(BaseAdapter):
     ) -> None:
         response = Response()
         response.status_code = status
-        response._content = raw if raw is not None else json.dumps(body or {}).encode()
+        data = raw if raw is not None else json.dumps(body or {}).encode()
+        self._bodies[response] = data
+        response.headers.update({"Content-Type": content_type, **(headers or {})})
+        self._outcomes.append(response)
+
+    def reply_stream(
+        self,
+        raw: Any,
+        status: int = 200,
+        *,
+        content_type: str = "application/json",
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        """A reply whose body is read from ``raw`` as the client asks for it."""
+        response = Response()
+        response.status_code = status
+        response.raw = raw
         response.headers.update({"Content-Type": content_type, **(headers or {})})
         self._outcomes.append(response)
 
@@ -56,6 +75,10 @@ class FakeTransport(BaseAdapter):
         outcome = self._outcomes.pop(0) if len(self._outcomes) > 1 else self._outcomes[0]
         if isinstance(outcome, Exception):
             raise outcome
+        if outcome in self._bodies:  # a repeated reply is read from the start again
+            outcome.raw = HTTPResponse(
+                body=io.BytesIO(self._bodies[outcome]), preload_content=False
+            )
         outcome.url = request.url or ""
         outcome.request = request
         return outcome

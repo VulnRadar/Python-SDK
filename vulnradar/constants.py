@@ -10,6 +10,13 @@ DEFAULT_RETRY_BACKOFF: float = 0.5
 # A server asking for a longer wait than this is reported to the caller instead.
 MAX_RETRY_WAIT: float = 30.0
 
+# What a reply body may hold once unpacked, and how long it may take to arrive.
+# The request timeout only limits the wait for each piece, so a server that
+# sends a little at a time, or a huge body that packs small, needs these.
+MAX_JSON_BYTES: int = 32 * 1024 * 1024
+MAX_FILE_BYTES: int = 256 * 1024 * 1024
+BODY_TIME_LIMIT: float = 300.0
+
 # A minute past the longest the server lets a crawl run, to hear how it ended.
 DEFAULT_WAIT_TIMEOUT: float = 960.0
 DEFAULT_POLL_INTERVAL: float = 3.0
