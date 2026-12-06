@@ -279,8 +279,12 @@ def handle(body: bytes, headers: dict[str, str]) -> int:
 ```
 
 Servers from 4.0 also sign a timestamp. If yours does, pass `require_timestamp=True`, so
-an old delivery cannot be sent to you again. Deliveries can be repeated, so make your
-handler safe to run twice. Before 4.0, test deliveries are not signed.
+an old delivery cannot be sent to you again. Before 4.0, test deliveries are not signed.
+
+A valid signature does not make a delivery new: anyone who saw one can send it again
+within the five minutes `tolerance` allows (`tolerance=` changes that), and servers
+also repeat deliveries themselves. Keep the `X-VulnRadar-Delivery` header of each
+delivery you handled and ignore one you have seen.
 
 ---
 
