@@ -90,3 +90,27 @@ def test_a_password_is_not_repeated_when_the_address_is_wrong_in_another_way() -
 )
 def test_an_at_sign_after_the_host_is_fine(url: str) -> None:
     assert validate_url(url) == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "  https://admin:SECRET@site.example",
+        "\thttps://admin:SECRET@site.example",
+        "https://admin:SEC/RET@site.example",
+        "https://admin:SEC?RET@site.example",
+        "https://admin:SEC#RET@site.example",
+        "https://admin:SEC RET@site.example",
+        "https://admin:SECRET\uff20site.example",
+        "https://admin:SE@CRET@site.example:notaport",
+    ],
+)
+def test_a_password_of_any_shape_is_left_out_of_the_error(url: str) -> None:
+    with pytest.raises(InvalidURLError) as caught:
+        validate_url(url)
+
+    shown = f"{caught.value} {caught.value.url}"
+    assert "SECRET" not in shown
+    assert "SEC" not in shown.replace("SECURE", "")
+    assert "RET" not in shown
+    assert "admin" not in shown

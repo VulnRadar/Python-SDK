@@ -191,9 +191,11 @@ class NoResultError(UnexpectedResponseError):
         self.scan_id = scan_id
 
 
-# A user name and password before the host. They are cut out of what is shown,
-# so a mistyped address does not put them into a log.
-_USERINFO = re.compile(r"^((?:[A-Za-z][A-Za-z0-9+.-]*://)?)[^/?#]*@")
+# Everything up to the last @ sign: a user name and password, whatever characters
+# they hold. It is cut out of what is shown, so a mistyped address does not put it
+# into a log. An address that is wrong in another way loses its host's left side
+# too only if it has an @ sign at all.
+_USERINFO = re.compile(r"^\s*((?:[A-Za-z][A-Za-z0-9+.-]*://)?).*[@\uff20]", re.DOTALL)
 
 
 class InvalidURLError(VulnRadarError):

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import gzip
 import io
+import json
 import time
+import zlib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import SimpleNamespace
@@ -268,23 +270,90 @@ class Pieces:
 
 
 def gzipped(data: bytes) -> HTTPResponse:
-    return HTTPResponse(
-        body=io.BytesIO(gzip.compress(data)),
-        headers={"Content-Encoding": "gzip"},
-        preload_content=False,
-    )
+    return HTTPResponse(body=io.BytesIO(gzip.compress(data)), preload_content=False)
 
 
 def test_a_reply_that_unpacks_to_far_more_is_dropped(
     client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(http, "MAX_JSON_BYTES", 100_000)
-    transport.reply_stream(gzipped(b"[" + b"0," * 3_000_000 + b"0]"))
+    transport.reply_stream(
+        gzipped(b"[" + b"0," * 3_000_000 + b"0]"), headers={"Content-Encoding": "gzip"}
+    )
 
     with pytest.raises(UnexpectedResponseError, match="too large"):
         client.history.list()
 
     assert len(transport.sent) == 1
+
+
+def test_a_packed_reply_is_unpacked(client: VulnRadar, transport: FakeTransport) -> None:
+    packed = gzip.compress(json.dumps(samples.history_entry()).encode())
+    transport.reply_stream(
+        HTTPResponse(body=io.BytesIO(packed), preload_content=False),
+        headers={"Content-Encoding": "gzip"},
+    )
+
+    assert client.history.get(4711).raw == samples.history_entry()
+
+
+def test_a_deflate_reply_is_unpacked(client: VulnRadar, transport: FakeTransport) -> None:
+    packed = zlib.compress(json.dumps(samples.history_entry()).encode())
+    transport.reply_stream(
+        HTTPResponse(body=io.BytesIO(packed), preload_content=False),
+        headers={"Content-Encoding": "deflate"},
+    )
+
+    assert client.history.get(4711).raw == samples.history_entry()
+
+
+def test_an_encoding_that_was_not_asked_for_is_refused(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={}, headers={"Content-Encoding": "br"})
+
+    with pytest.raises(UnexpectedResponseError, match="br"):
+        client.history.list()
+
+
+def test_a_packed_reply_that_is_cut_short_is_refused(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(
+        raw=gzip.compress(b"{" + b" " * 500 + b"}")[:-12], headers={"Content-Encoding": "gzip"}
+    )
+
+    with pytest.raises(UnexpectedResponseError, match="cut short"):
+        client.history.list()
+
+
+def test_packed_pieces_that_unpack_to_nothing_do_not_stop_the_clock(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(http, "BODY_TIME_LIMIT", 5.0)
+    empty_blocks = zlib.compressobj()
+    pieces = [
+        empty_blocks.compress(b"") + empty_blocks.flush(zlib.Z_FULL_FLUSH) for _ in range(100)
+    ]
+    body = Pieces(pieces, on_chunk=lambda: now.__setitem__(0, now[0] + 1.0))
+    transport.reply_stream(body, headers={"Content-Encoding": "deflate"})
+
+    with pytest.raises(UnexpectedResponseError, match="too slow"):
+        client.history.list()
+
+    assert now[0] == 106.0
+
+
+def test_only_encodings_the_client_can_check_are_asked_for(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={})
+    with pytest.raises(UnexpectedResponseError):
+        client.history.list()
+
+    assert transport.sent[0].headers["Accept-Encoding"] == "gzip, deflate"
 
 
 def test_a_reply_declared_too_large_is_not_read(

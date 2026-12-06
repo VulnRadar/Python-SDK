@@ -3,6 +3,7 @@ from __future__ import annotations
 import platform
 import re
 import time
+import zlib
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -69,6 +70,8 @@ class HTTPClient:
         self._session.headers.update(
             {
                 "Accept": "application/json",
+                # Only what _read_body can unpack one piece at a time.
+                "Accept-Encoding": "gzip, deflate",
                 "User-Agent": (
                     f"vulnradar-python/{__version__} python/{platform.python_version()}"
                 ),
@@ -244,11 +247,21 @@ def _read_body(response: Response, limit: int) -> None:
         declared = response.headers.get("Content-Length", "")
         if declared.isdigit() and int(declared) > limit:
             raise _unreadable(response, too_large)
+        unpacker = _unpacker(response)
         deadline = time.monotonic() + BODY_TIME_LIMIT
-        # One network read at a time: a read of a larger size waits until it is
-        # full, which a server sending a byte now and then never lets happen.
-        while chunk := response.raw.read1(65536, decode_content=True):
-            body += chunk
+        # One network read at a time and no unpacking inside it: a larger read
+        # waits until it is full, and unpacking can read on until it has output,
+        # so a server sending a little now and then would never let either end.
+        while chunk := response.raw.read1(65536, decode_content=False):
+            if unpacker is None:
+                body += chunk
+            else:
+                try:
+                    body += unpacker.decompress(chunk, limit - len(body) + 1)
+                except zlib.error:
+                    raise _unreadable(
+                        response, "The server's reply could not be unpacked."
+                    ) from None
             if len(body) > limit:
                 raise _unreadable(response, too_large)
             if time.monotonic() > deadline:
@@ -256,9 +269,25 @@ def _read_body(response: Response, limit: int) -> None:
                     response,
                     f"The server's reply is arriving too slow (over {BODY_TIME_LIMIT:g} seconds).",
                 )
+        if unpacker is not None and not unpacker.eof:
+            raise _unreadable(response, "The server's reply was cut short.")
     finally:
         response.close()
     response._content = bytes(body)
+
+
+def _unpacker(response: Response) -> Any:
+    """The decompressor for the reply's Content-Encoding, or None if it has none."""
+    encoding = response.headers.get("Content-Encoding", "").strip().lower()
+    if encoding in ("", "identity"):
+        return None
+    if encoding in ("gzip", "x-gzip"):
+        return zlib.decompressobj(16 + zlib.MAX_WBITS)
+    if encoding == "deflate":
+        return zlib.decompressobj()
+    raise _unreadable(
+        response, f"The server's reply uses an encoding that was not asked for ({encoding[:20]})."
+    )
 
 
 def _checked(response: Response) -> Response:

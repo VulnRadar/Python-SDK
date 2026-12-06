@@ -64,8 +64,9 @@ It has been tested against the server's source code, not yet against a live serv
   printed settings or network errors.
 - `requests` 2.33.0 or newer, which leaves out PYSEC-2026-2275, and `urllib3` 2.8.0 or
   newer.
-- An address with a user name or password is refused before anything is sent, and the
-  error leaves them out, so they are not kept in the server's history or in a log.
+- An address with a user name or password is refused before anything is sent (this
+  includes `ssh://git@host`), and the error leaves them out, so they are not kept in
+  the server's history or in a log.
 - A reply is read only up to 32 MiB (256 MiB for a downloaded file) and for 300 seconds,
   after unpacking, so that a broken or hostile server cannot fill the memory.
 - The source distribution leaves out the tests, and the release is built with an exact
