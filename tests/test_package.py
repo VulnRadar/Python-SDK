@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import vulnradar
 
@@ -34,3 +35,25 @@ def test_every_public_name_exists() -> None:
     missing = [name for name in vulnradar.__all__ if not hasattr(vulnradar, name)]
 
     assert missing == []
+
+
+def project_table() -> dict[str, Any]:
+    with (ROOT / "pyproject.toml").open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def test_the_oldest_urllib3_allowed_has_no_known_advisory() -> None:
+    # 2.8.0 is the first release with every published fix.
+    assert "urllib3>=2.8.0" in project_table()["project"]["dependencies"]
+
+
+def test_the_release_is_built_with_an_exact_setuptools() -> None:
+    requires = project_table()["build-system"]["requires"]
+
+    assert all("==" in requirement for requirement in requires)
+
+
+def test_the_source_distribution_leaves_the_tests_out() -> None:
+    manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
+
+    assert "prune tests" in manifest
