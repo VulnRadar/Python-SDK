@@ -50,3 +50,43 @@ def test_other_input_is_rejected(url: str) -> None:
 @pytest.mark.parametrize("url", ["  https://example.com  ", "https://example.com/\n"])
 def test_surrounding_blanks_are_trimmed(url: str) -> None:
     assert validate_url(url) == url.strip()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://admin:pw@site.example",
+        "admin:pw@site.example",
+        "ssh://git@site.example",
+        "https://token@site.example/",
+        "https://:pw@site.example",
+    ],
+)
+def test_a_password_in_the_address_is_refused_and_not_repeated(url: str) -> None:
+    with pytest.raises(InvalidURLError, match="authenticated") as caught:
+        validate_url(url)
+
+    assert "pw" not in f"{caught.value} {caught.value.url}".replace("site", "")
+    assert "admin" not in f"{caught.value} {caught.value.url}"
+    assert "git@" not in f"{caught.value} {caught.value.url}"
+
+
+def test_a_password_is_not_repeated_when_the_address_is_wrong_in_another_way() -> None:
+    with pytest.raises(InvalidURLError) as caught:
+        validate_url("https://admin:s3cret@site.example:notaport/")
+
+    assert "s3cret" not in f"{caught.value} {caught.value.url}"
+    assert "site.example" in caught.value.url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/@user",
+        "example.com/?email=a@b.example",
+        "https://example.com/#a@b",
+        "https://example.com:8443/a@b",
+    ],
+)
+def test_an_at_sign_after_the_host_is_fine(url: str) -> None:
+    assert validate_url(url) == url

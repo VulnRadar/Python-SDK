@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -190,12 +191,23 @@ class NoResultError(UnexpectedResponseError):
         self.scan_id = scan_id
 
 
-class InvalidURLError(VulnRadarError):
-    """Raised when a provided URL fails validation."""
+# A user name and password before the host. They are cut out of what is shown,
+# so a mistyped address does not put them into a log.
+_USERINFO = re.compile(r"^((?:[A-Za-z][A-Za-z0-9+.-]*://)?)[^/?#]*@")
 
-    def __init__(self, url: str) -> None:
-        super().__init__(f"Invalid URL: {url!r}. Give an address such as https://example.com.")
-        self.url = url
+
+class InvalidURLError(VulnRadarError):
+    """Raised when a provided URL fails validation.
+
+    ``url`` and the message leave out any user name and password.
+    """
+
+    def __init__(
+        self, url: str, reason: str = "Give an address such as https://example.com."
+    ) -> None:
+        shown = _USERINFO.sub(r"\1", url)
+        super().__init__(f"Invalid URL: {shown!r}. {reason}")
+        self.url = shown
 
 
 @dataclass(frozen=True)
