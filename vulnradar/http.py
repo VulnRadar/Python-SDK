@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import platform
 import re
+import socket
+import threading
 import time
 import zlib
 from collections.abc import Mapping
@@ -252,7 +255,10 @@ def _read_body(response: Response, limit: int) -> None:
 
 def _read_limited(response: Response, limit: int) -> bytes:
     too_large = f"The server's reply is too large (over {limit} bytes)."
+    too_slow = f"The server's reply is arriving too slow (over {BODY_TIME_LIMIT:g} seconds)."
     body = bytearray()
+    timer, cut = _watchdog(response)
+    broke = False
     try:
         declared = response.headers.get("Content-Length", "")
         if declared.isdigit() and int(declared) > limit:
@@ -275,15 +281,43 @@ def _read_limited(response: Response, limit: int) -> bytes:
             if len(body) > limit:
                 raise _unreadable(response, too_large)
             if time.monotonic() > deadline:
-                raise _unreadable(
-                    response,
-                    f"The server's reply is arriving too slow (over {BODY_TIME_LIMIT:g} seconds).",
-                )
+                raise _unreadable(response, too_slow)
         if unpacker is not None and not unpacker.eof:
             raise _unreadable(response, "The server's reply was cut short.")
+    except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError, OSError):
+        if not cut.is_set():
+            raise
+        broke = True
     finally:
+        if timer:
+            timer.cancel()
         response.close()
+    if broke or cut.is_set():
+        raise _unreadable(response, too_slow)
     return bytes(body)
+
+
+def _watchdog(response: Response) -> tuple[threading.Timer | None, threading.Event]:
+    """Cut the connection when the time limit is up, wherever a read is waiting.
+
+    The check between reads cannot help while one read goes on: the standard
+    library reads the trailer lines of a chunked body in a loop of its own, and
+    a server can keep sending them. ``cut`` is set when the connection was cut.
+    """
+    cut = threading.Event()
+    sock = getattr(getattr(response.raw, "connection", None), "sock", None)
+    if sock is None:
+        return None, cut
+
+    def close_it() -> None:
+        cut.set()
+        with contextlib.suppress(OSError):  # it may be closed already
+            sock.shutdown(socket.SHUT_RDWR)
+
+    timer = threading.Timer(BODY_TIME_LIMIT, close_it)
+    timer.daemon = True
+    timer.start()
+    return timer, cut
 
 
 def _unpacker(response: Response) -> Any:

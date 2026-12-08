@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import _socket
 import gzip
 import io
 import json
+import socket
+import threading
 import time
 import zlib
 from collections.abc import Callable, Iterable
+from http.client import HTTPResponse as RawReply
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -447,3 +451,49 @@ def test_a_body_that_breaks_off_is_an_sdk_error(
         client.history.list()
 
     assert caught.value.__context__ is None
+
+
+def chunked_body_with_endless_trailers(
+    stop_after: float, monkeypatch: pytest.MonkeyPatch
+) -> HTTPResponse:
+    """A real chunked reply over a socket pair: one chunk, then trailer lines for ever.
+
+    It ends the trailers after ``stop_after`` seconds, so a test that fails does not hang.
+    """
+    # Windows builds a socket pair by connecting to this computer, which the guard refuses.
+    monkeypatch.setattr(socket.socket, "connect", _socket.socket.connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", _socket.socket.connect_ex)
+    near, far = socket.socketpair()
+    header = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n"
+
+    def serve() -> None:
+        try:
+            far.sendall(header)
+            end = time.monotonic() + stop_after
+            while time.monotonic() < end:
+                far.sendall(b"X-Pad: 1\r\n")
+                time.sleep(0.02)
+            far.sendall(b"\r\n")
+        except OSError:
+            pass
+        finally:
+            far.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    parsed = RawReply(near)
+    parsed.begin()
+    connection = SimpleNamespace(sock=near, close=near.close)
+    return HTTPResponse(body=parsed, preload_content=False, connection=connection)  # type: ignore[arg-type]
+
+
+def test_endless_trailers_after_a_chunked_body_do_not_hold_the_call(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "BODY_TIME_LIMIT", 0.5)
+    transport.reply_stream(chunked_body_with_endless_trailers(3.0, monkeypatch))
+    started = time.monotonic()
+
+    with pytest.raises(UnexpectedResponseError, match="too slow"):
+        client.history.list()
+
+    assert time.monotonic() - started < 2.0
