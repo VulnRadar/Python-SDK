@@ -375,8 +375,23 @@ def test_a_large_error_reply_is_dropped_too(
     monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
     transport.reply_stream(Pieces([b"x" * 600, b"x" * 600]), status=500)
 
-    with pytest.raises(UnexpectedResponseError, match="too large"):
+    with pytest.raises(ServerError) as caught:
         client.history.delete(1)
+
+    assert caught.value.status_code == 500
+
+
+def test_a_large_error_reply_is_still_retried_and_still_gives_its_wait(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    transport.reply_stream(Pieces([b"<p>" * 600]), status=503, headers={"Retry-After": "2"})
+    transport.reply(body=samples.history_page())
+
+    client.history.list()
+
+    assert len(transport.sent) == 2
 
 
 def test_a_download_may_be_larger_than_a_json_reply(

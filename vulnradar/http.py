@@ -239,8 +239,18 @@ def _read_body(response: Response, limit: int) -> None:
     if 300 <= status < 400:
         response.close()  # only its headers are used
         return
-    if status >= 400:
-        limit = min(limit, MAX_JSON_BYTES)
+    if status < 400:
+        response._content = _read_limited(response, limit)
+        return
+    try:
+        response._content = _read_limited(response, min(limit, MAX_JSON_BYTES))
+    except UnexpectedResponseError:
+        # An error reply keeps its status, so it is still retried and its
+        # Retry-After still heard; only the text it carried is lost.
+        response._content = b""
+
+
+def _read_limited(response: Response, limit: int) -> bytes:
     too_large = f"The server's reply is too large (over {limit} bytes)."
     body = bytearray()
     try:
@@ -273,7 +283,7 @@ def _read_body(response: Response, limit: int) -> None:
             raise _unreadable(response, "The server's reply was cut short.")
     finally:
         response.close()
-    response._content = bytes(body)
+    return bytes(body)
 
 
 def _unpacker(response: Response) -> Any:
