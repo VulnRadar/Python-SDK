@@ -69,6 +69,7 @@ It has been tested against the server's source code, not yet against a live serv
   the server's history or in a log.
 - A reply is read only up to 32 MiB (256 MiB for a downloaded file) and for 300 seconds,
   after unpacking, so that a broken or hostile server cannot fill the memory.
+  An error reply over the limit keeps its status, so it is still retried.
 - The source distribution leaves out the tests, and the release is built with an exact
   `setuptools`.
 
