@@ -68,11 +68,11 @@ For each release:
    version its section in `CHANGELOG.md`.
 2. Run the live tests.
 3. After merging, publish a GitHub release from `main`. The tag is `v` plus the version,
-   the title is the same, and the body is that changelog section. Mark betas as
-   pre-releases.
+   the title is the same, and the body is that changelog section. For a beta, add
+   `--prerelease`.
 
 ```bash
-gh release create v3.0.0b1 --target main --title v3.0.0b1 --notes-file notes.md --prerelease
+gh release create v3.0.0 --target main --title v3.0.0 --notes-file notes.md
 ```
 
 Publishing the release builds, checks and uploads the package.

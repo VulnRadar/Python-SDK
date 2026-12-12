@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vulnradar"
-version = "3.0.0b1"
+version = "3.0.0"
 description = "Python SDK for the VulnRadar security scanning API"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,7 @@ maintainers = [
 keywords = ["security", "vulnerability", "scanning", "sdk", "api"]
 
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Topic :: Security",
   "Programming Language :: Python :: 3",

@@ -4,8 +4,8 @@ The Python library for the [VulnRadar](https://vulnradar.dev) security scanning 
 crawl sites, read your scan history, download reports and check webhooks, with typed
 results and errors. It uses version 3 of the API (`/api/v3`).
 
-> **Version 3 is a beta.** Releases before it (0.1.0, 2.0.0b1 and 2.0.0b2) call API
-> versions that no longer exist and do not work. Version 0.1.0 also prints API responses
+> Releases before version 3 (0.1.0, 2.0.0b1 and 2.0.0b2) call API versions that no
+> longer exist and do not work. Version 0.1.0 also prints API responses
 > to the console.
 
 ## Only scan what you may
@@ -31,11 +31,10 @@ Python versions, and `x-vulnradar-client` with the library version, which server
 Python 3.11 or newer.
 
 ```bash
-pip install "vulnradar>=3.0.0b1"
+pip install vulnradar
 ```
 
-Name the version while 3.0 is a beta: a plain `pip install vulnradar` still picks an old
-release. If PyPI has no 3.0 release yet, install from the repository:
+To install the development version from the repository:
 
 ```bash
 pip install git+https://github.com/VulnRadar/Python-SDK
