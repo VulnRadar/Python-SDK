@@ -7,7 +7,7 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
-## 3.0.0b1
+## 3.0.0
 
 A rebuild for version 3 of the API. No earlier release works with the current service.
 It has been tested against the server's source code, not yet against a live server.
@@ -75,6 +75,10 @@ It has been tested against the server's source code, not yet against a live serv
   reading the trailer lines of a chunked body.
 - The source distribution leaves out the tests, and the release is built with an exact
   `setuptools`.
+
+## 3.0.0b1
+
+The first beta of 3.0.0. Its changes are listed under 3.0.0, which has the same code.
 
 ## 2.0.0b2 - 2026-03-16
 
