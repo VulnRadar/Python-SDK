@@ -10,7 +10,8 @@ dates on PyPI (UTC).
 ## 3.0.0
 
 A rebuild for version 3 of the API. No earlier release works with the current service.
-It has been tested against the server's source code, not yet against a live server.
+It has been tested against the server's source code and against the live server
+(platform 3.9.5), where the 12 live tests pass.
 
 ### Upgrading from 2.0.0b2
 
