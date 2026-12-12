@@ -16,6 +16,8 @@ MAX_RETRY_WAIT: float = 30.0
 MAX_JSON_BYTES: int = 32 * 1024 * 1024
 MAX_FILE_BYTES: int = 256 * 1024 * 1024
 BODY_TIME_LIMIT: float = 300.0
+# An error reply is only a short message, and it can be retried.
+ERROR_BODY_TIME_LIMIT: int = 10
 
 # A minute past the longest the server lets a crawl run, to hear how it ended.
 DEFAULT_WAIT_TIMEOUT: float = 960.0

@@ -18,7 +18,13 @@ from requests.auth import AuthBase
 
 from ._version import __version__
 from .config import VulnRadarConfig
-from .constants import BODY_TIME_LIMIT, MAX_FILE_BYTES, MAX_JSON_BYTES, MAX_RETRY_WAIT
+from .constants import (
+    BODY_TIME_LIMIT,
+    ERROR_BODY_TIME_LIMIT,
+    MAX_FILE_BYTES,
+    MAX_JSON_BYTES,
+    MAX_RETRY_WAIT,
+)
 from .exceptions import (
     AuthenticationError,
     BadRequestError,
@@ -243,28 +249,29 @@ def _read_body(response: Response, limit: int) -> None:
         response.close()  # only its headers are used
         return
     if status < 400:
-        response._content = _read_limited(response, limit)
+        response._content = _read_limited(response, limit, BODY_TIME_LIMIT)
         return
     try:
-        response._content = _read_limited(response, min(limit, MAX_JSON_BYTES))
+        seconds = min(BODY_TIME_LIMIT, ERROR_BODY_TIME_LIMIT)
+        response._content = _read_limited(response, min(limit, MAX_JSON_BYTES), seconds)
     except UnexpectedResponseError:
         # An error reply keeps its status, so it is still retried and its
         # Retry-After still heard; only the text it carried is lost.
         response._content = b""
 
 
-def _read_limited(response: Response, limit: int) -> bytes:
+def _read_limited(response: Response, limit: int, seconds: float) -> bytes:
     too_large = f"The server's reply is too large (over {limit} bytes)."
-    too_slow = f"The server's reply is arriving too slow (over {BODY_TIME_LIMIT:g} seconds)."
+    too_slow = f"The server's reply is arriving too slow (over {seconds:g} seconds)."
     body = bytearray()
-    timer, cut = _watchdog(response)
+    timer, cut = _watchdog(response, seconds)
     broke = False
     try:
         declared = response.headers.get("Content-Length", "")
         if declared.isdigit() and int(declared) > limit:
             raise _unreadable(response, too_large)
         unpacker = _unpacker(response)
-        deadline = time.monotonic() + BODY_TIME_LIMIT
+        deadline = time.monotonic() + seconds
         # One network read at a time and no unpacking inside it: a larger read
         # waits until it is full, and unpacking can read on until it has output,
         # so a server sending a little now and then would never let either end.
@@ -284,7 +291,13 @@ def _read_limited(response: Response, limit: int) -> bytes:
                 raise _unreadable(response, too_slow)
         if unpacker is not None and not unpacker.eof:
             raise _unreadable(response, "The server's reply was cut short.")
-    except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError, OSError):
+    except (
+        requests.exceptions.RequestException,
+        urllib3.exceptions.HTTPError,
+        OSError,
+        ValueError,
+    ):
+        # ValueError: an SSL socket that was shut down in the middle of a read.
         if not cut.is_set():
             raise
         broke = True
@@ -297,7 +310,7 @@ def _read_limited(response: Response, limit: int) -> bytes:
     return bytes(body)
 
 
-def _watchdog(response: Response) -> tuple[threading.Timer | None, threading.Event]:
+def _watchdog(response: Response, seconds: float) -> tuple[threading.Timer | None, threading.Event]:
     """Cut the connection when the time limit is up, wherever a read is waiting.
 
     The check between reads cannot help while one read goes on: the standard
@@ -310,11 +323,17 @@ def _watchdog(response: Response) -> tuple[threading.Timer | None, threading.Eve
         return None, cut
 
     def close_it() -> None:
+        if getattr(response.raw, "connection", None) is None:
+            return  # the body ended and the connection went back to the pool
         cut.set()
+        shutdown = getattr(sock, "shutdown", None)  # not there over an HTTPS proxy
         with contextlib.suppress(OSError):  # it may be closed already
-            sock.shutdown(socket.SHUT_RDWR)
+            if shutdown:
+                shutdown(socket.SHUT_RDWR)
+            else:
+                sock.close()
 
-    timer = threading.Timer(BODY_TIME_LIMIT, close_it)
+    timer = threading.Timer(seconds, close_it)
     timer.daemon = True
     timer.start()
     return timer, cut

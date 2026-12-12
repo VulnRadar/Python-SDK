@@ -69,7 +69,8 @@ It has been tested against the server's source code, not yet against a live serv
   the server's history or in a log.
 - A reply is read only up to 32 MiB (256 MiB for a downloaded file) and for 300 seconds,
   after unpacking, so that a broken or hostile server cannot fill the memory.
-  An error reply over the limit keeps its status, so it is still retried.
+  An error reply over the limit keeps its status, so a server error is still retried
+  and its `Retry-After` heard; an error reply is given 10 seconds, not 300.
   The connection is cut when the time is up, even while the standard library is still
   reading the trailer lines of a chunked body.
 - The source distribution leaves out the tests, and the release is built with an exact

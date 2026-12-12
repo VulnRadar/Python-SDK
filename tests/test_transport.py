@@ -33,6 +33,7 @@ from vulnradar import (
     VulnRadarError,
     http,
 )
+from vulnradar.constants import ERROR_BODY_TIME_LIMIT
 
 
 @pytest.fixture
@@ -389,13 +390,30 @@ def test_a_large_error_reply_is_still_retried_and_still_gives_its_wait(
     client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
-    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    waits: list[float] = []
+    monkeypatch.setattr(time, "sleep", waits.append)
     transport.reply_stream(Pieces([b"<p>" * 600]), status=503, headers={"Retry-After": "2"})
     transport.reply(body=samples.history_page())
 
     client.history.list()
 
-    assert len(transport.sent) == 2
+    assert (len(transport.sent), waits) == (2, [2.0])
+
+
+def test_an_error_reply_that_trickles_is_given_less_time_than_a_success(
+    client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(http, "BODY_TIME_LIMIT", 300.0)
+    body = Pieces([b" "] * 1000, on_chunk=lambda: now.__setitem__(0, now[0] + 1.0))
+    transport.reply_stream(body, status=500)
+
+    with pytest.raises(ServerError):
+        client.history.delete(1)
+
+    assert body.served == ERROR_BODY_TIME_LIMIT + 1
 
 
 def test_a_download_may_be_larger_than_a_json_reply(
@@ -461,9 +479,10 @@ def chunked_body_with_endless_trailers(
     It ends the trailers after ``stop_after`` seconds, so a test that fails does not hang.
     """
     # Windows builds a socket pair by connecting to this computer, which the guard refuses.
-    monkeypatch.setattr(socket.socket, "connect", _socket.socket.connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", _socket.socket.connect_ex)
-    near, far = socket.socketpair()
+    with monkeypatch.context() as unguarded:
+        unguarded.setattr(socket.socket, "connect", _socket.socket.connect)
+        unguarded.setattr(socket.socket, "connect_ex", _socket.socket.connect_ex)
+        near, far = socket.socketpair()
     header = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n"
 
     def serve() -> None:
@@ -497,3 +516,35 @@ def test_endless_trailers_after_a_chunked_body_do_not_hold_the_call(
         client.history.list()
 
     assert time.monotonic() - started < 2.0
+
+
+class Transport:
+    """What urllib3 uses over an HTTPS proxy: it cannot be shut down, only closed."""
+
+    closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_a_connection_that_can_only_be_closed_is_closed() -> None:
+    transport = Transport()
+    reply = requests.Response()
+    reply.raw = SimpleNamespace(connection=SimpleNamespace(sock=transport))
+    timer, cut = http._watchdog(reply, 0.05)
+    assert timer is not None
+    timer.join(2)
+
+    assert (cut.is_set(), transport.closed) == (True, True)
+
+
+def test_a_timer_that_fires_after_the_connection_was_given_back_does_nothing() -> None:
+    sock = SimpleNamespace(shutdown=lambda how: pytest.fail("a pooled connection was cut"))
+    reply = requests.Response()
+    reply.raw = SimpleNamespace(connection=SimpleNamespace(sock=sock))
+    timer, cut = http._watchdog(reply, 0.05)
+    assert timer is not None
+    reply.raw.connection = None  # what urllib3 does when it returns the connection
+    timer.join(2)
+
+    assert not cut.is_set()
