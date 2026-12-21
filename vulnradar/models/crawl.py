@@ -17,7 +17,6 @@ class CrawlPage:
     findings: list[Finding]
     summary: Summary
     duration_ms: int | None
-    scan_history_id: int | None
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod
@@ -27,7 +26,6 @@ class CrawlPage:
             findings=[Finding.from_dict(item) for item in required_list(data, "findings")],
             summary=Summary.of_finished_scan(data["summary"]),
             duration_ms=integer(data.get("duration")),
-            scan_history_id=integer(data.get("scanHistoryId")),
             raw=data,
         )
 
@@ -55,8 +53,8 @@ class CrawlResult(ScanResult):
         unreachable = objects(crawl.get("pagesUnreachable"))
 
         fields = super()._fields(data)
-        # Servers before 4.0 do not say a crawl is incomplete when the quota cuts
-        # it short, and pages dropped partway appear only as a lower scanned count.
+        # A crawl cut short by the quota or by pages that could not be read has fewer
+        # pages scanned than discovered, whether or not the list says it is incomplete.
         left_out = scanned < discovered or skipped > 0 or bool(unreachable)
         if left_out and not any(area.startswith("crawl-") for area in fields["incomplete"]):
             fields["incomplete"].append("crawl-pages-not-scanned")

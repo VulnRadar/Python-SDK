@@ -17,11 +17,12 @@ class Account:
     role: str | None
     scans_private_by_default: bool
     bulk_scan_urls: int | None
-    """Addresses allowed in one bulk request, or -1 for no limit."""
+    """Addresses allowed in one bulk request. None means no limit."""
     scopes: list[str] | None
-    """What the key may do. None from servers before 4.0."""
+    """What the key may do."""
     quota: dict[str, Any] | None
-    """Scans and requests used and left. None from servers before 4.0."""
+    """Scans and requests used and left, as ``limit``, ``used`` and ``remaining`` of each.
+    A limit or remainder of None means unlimited. None if the server could not read them."""
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod

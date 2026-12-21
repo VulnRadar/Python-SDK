@@ -39,13 +39,13 @@ def client(api_key: str) -> VulnRadar:
 
 
 @pytest.fixture(scope="session")
-def created_scan_ids() -> Iterator[list[int]]:
-    scan_ids: list[int] = []
+def created_scan_ids() -> Iterator[list[str]]:
+    scan_ids: list[str] = []
     yield scan_ids
 
 
 @pytest.fixture(scope="session", autouse=True)
-def cleanup_created_scans(client: VulnRadar, created_scan_ids: list[int]) -> Iterator[None]:
+def cleanup_created_scans(client: VulnRadar, created_scan_ids: list[str]) -> Iterator[None]:
     yield
 
     for scan_id in dict.fromkeys(created_scan_ids):

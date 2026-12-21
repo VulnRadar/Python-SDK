@@ -7,6 +7,51 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
+## 4.0.0
+
+Moves the library to version 4 of the API (`/api/v4`), the public API of VulnRadar 4.0.
+It needs a VulnRadar server on 4.0 or later. A server on 3.9 keeps working with 3.0.0,
+which calls API version 3.
+
+It has been checked against the server's source code for API version 4, and not yet
+against a live server that runs it.
+
+### Upgrading from 3.0.0
+
+- The default `base_url` is `https://vulnradar.dev/api/v4`. A `base_url` that points at
+  API version 3 no longer works, because the replies differ.
+- A scan has one id, the 32 character text `id`. Numbers are not accepted any more, and a
+  number you stored from 3.0 has to be swapped once for the `id` in the history list. Every
+  call that takes a scan id (`scans.status()`, `wait()`, `cancel()`, `verify()` and
+  `history.get()`, `update()`, `summary()`, `delete()`, `report()`) takes only that, and
+  raises `ValueError` before sending anything for anything else.
+- `ScanJob.id` is that text id and `ScanJob.public_id` is gone. `ScanResult.id` replaces
+  `scan_history_id` and `public_id`, and is `None` for a scan that was not saved.
+  `CrawlPage.scan_history_id` is gone.
+- `scans.bulk()` answers `submitted`, `queued`, `failed`, `skipped` and `results`, without
+  `total`. A queued row has `id` where it had `scanId`, and an address that cannot be
+  scanned gets a row with `error` and `code` instead of being left out.
+- `Account.bulk_scan_urls` is `None` for no limit, and so are a `limit` or `remaining` in
+  `Account.quota`.
+- `ScanStatus.error` is the scan's `errorMessage`, and `HistoryScan.id` is always text.
+- `vulnradar.utils.scan_id.scan_id_segment()` takes only a scan id, and no longer a name.
+  The looser check that remains for the request id of a subdomain search is
+  `request_id_segment()` in the same module.
+
+### Changed
+
+- Starting a scan, a crawl or a bulk batch is answered with 202, and the library reads
+  the new reply shapes: the history list's camelCase keys, the error envelope with its
+  `code` and `details`, and the figures of a rate limit from `details`.
+- `scans.verify()` names the scan as `scanId`, and `scans.cancel()` checks that the scan
+  is now `failed` with `failureKind` `cancelled`.
+
+### Known limits
+
+- `metadata.plan_limits()` still reads `/api/v3/billing/plan-limits`, because API version
+  4 has no public address for it. It stops working when the server ends API version 3,
+  about six months after 4.0 is released, and then raises an error.
+
 ## 3.0.0
 
 A rebuild for version 3 of the API. No earlier release works with the current service.

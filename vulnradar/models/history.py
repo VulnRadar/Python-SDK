@@ -19,7 +19,7 @@ class HistoryScan:
     """
 
     id: str
-    """The text id. history.get() takes it; scans.status() needs 4.0 or later."""
+    """The scan's id, for history.get() and scans.status()."""
     url: str
     status: str
     summary: Summary | None
@@ -37,7 +37,7 @@ class HistoryScan:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryScan:
         scan_id = data["id"]
-        if type(scan_id) not in (str, int):
+        if type(scan_id) is not str:
             raise TypeError("id")
         status = text(data.get("status")) or ""
         summary = data.get("summary")
@@ -46,17 +46,17 @@ class HistoryScan:
         )
         incomplete = data.get("incomplete")
         return cls(
-            id=str(scan_id),
+            id=scan_id,
             url=text(data.get("url")) or "",
             status=status,
             summary=Summary.from_dict(data["summary"]) if has_result else None,
-            findings_count=integer(data.get("findings_count")) if has_result else None,
+            findings_count=integer(data.get("findingsCount")) if has_result else None,
             duration_ms=integer(data.get("duration")),
-            scanned_at=timestamp(data.get("scanned_at")),
+            scanned_at=timestamp(data.get("scannedAt")),
             source=text(data.get("source")),
             tags=tags(data.get("tags")),
             incomplete=incomplete if isinstance(incomplete, bool) else None,
-            error=text(data.get("error_message")),
+            error=text(data.get("errorMessage")),
             raw=data,
         )
 

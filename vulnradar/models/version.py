@@ -19,7 +19,7 @@ class VersionInfo:
     message: str | None
     release_url: str | None
     api: dict[str, Any] | None
-    """The API versions the server offers. None from servers before 4.0."""
+    """The API versions the server offers. None if it does not say."""
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod

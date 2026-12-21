@@ -7,7 +7,7 @@ import pytest
 from tests.fake import FakeTransport
 from vulnradar import VulnRadar
 
-DEFAULT_URL = "https://vulnradar.dev/api/v3"
+DEFAULT_URL = "https://vulnradar.dev/api/v4"
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,7 @@ def sent_to(sdk: VulnRadar, transport: FakeTransport) -> tuple[str, str]:
     return str(request.url), request.headers["Authorization"]
 
 
-def test_the_default_address_is_the_v3_api(transport: FakeTransport) -> None:
+def test_the_default_address_is_the_v4_api(transport: FakeTransport) -> None:
     url, _ = sent_to(VulnRadar(api_key="test-key"), transport)
 
     assert url == f"{DEFAULT_URL}/history"
@@ -35,10 +35,10 @@ def test_the_key_and_address_can_come_from_the_environment(
     transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VULNRADAR_TOKEN", "env-key")
-    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v3/")
+    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v4/")
 
     assert sent_to(VulnRadar(), transport) == (
-        "https://scanner.example.test/api/v3/history",
+        "https://scanner.example.test/api/v4/history",
         "Bearer env-key",
     )
 
@@ -47,7 +47,7 @@ def test_arguments_win_over_the_environment(
     transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VULNRADAR_TOKEN", "env-key")
-    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v3")
+    monkeypatch.setenv("VULNRADAR_API_BASE", "https://scanner.example.test/api/v4")
 
     sdk = VulnRadar(api_key="given-key", base_url=DEFAULT_URL)
 
@@ -78,16 +78,16 @@ def test_a_malformed_key_is_refused_without_being_repeated(key: str) -> None:
 @pytest.mark.parametrize(
     "base_url",
     [
-        "http://vulnradar.dev/api/v3",
-        "http://192.0.2.10/api/v3",
-        "http://localhost.example.test/api/v3",
-        "ftp://vulnradar.dev/api/v3",
-        "vulnradar.dev/api/v3",
-        "https:///api/v3",
-        "https://user:pass@vulnradar.dev/api/v3",
-        "https://vulnradar.dev/api/v3?x=1",
-        "https://vulnradar.dev/api/v3#part",
-        "https://vulnradar.dev:port/api/v3",
+        "http://vulnradar.dev/api/v4",
+        "http://192.0.2.10/api/v4",
+        "http://localhost.example.test/api/v4",
+        "ftp://vulnradar.dev/api/v4",
+        "vulnradar.dev/api/v4",
+        "https:///api/v4",
+        "https://user:pass@vulnradar.dev/api/v4",
+        "https://vulnradar.dev/api/v4?x=1",
+        "https://vulnradar.dev/api/v4#part",
+        "https://vulnradar.dev:port/api/v4",
         "https://vulnradar.dev",
         "https://vulnradar.dev/",
         "http://localhost:8080",
@@ -102,9 +102,9 @@ def test_unsafe_or_broken_addresses_are_refused(base_url: str) -> None:
 @pytest.mark.parametrize(
     "base_url",
     [
-        "http://localhost:3000/api/v3",
-        "http://127.0.0.1:3000/api/v3",
-        "http://[::1]:3000/api/v3",
+        "http://localhost:3000/api/v4",
+        "http://127.0.0.1:3000/api/v4",
+        "http://[::1]:3000/api/v4",
     ],
 )
 def test_plain_http_is_allowed_to_this_computer_only(
@@ -119,10 +119,10 @@ def test_plain_http_is_allowed_to_this_computer_only(
     ("base_url", "version_url"),
     [
         (
-            "https://host.example.test/scanner/api/v3",
+            "https://host.example.test/scanner/api/v4",
             "https://host.example.test/scanner/api/version",
         ),
-        ("https://host.example.test/v3", "https://host.example.test/version"),
+        ("https://host.example.test/v4", "https://host.example.test/version"),
     ],
 )
 def test_the_version_address_stays_on_the_same_host(
@@ -130,19 +130,30 @@ def test_the_version_address_stays_on_the_same_host(
 ) -> None:
     sdk = VulnRadar(api_key="test-key", base_url=base_url)
     sdk._http._session.mount("https://", transport)
-    transport.reply(body={"current": "3.9.2"})
+    transport.reply(body={"current": "4.0.0"})
 
     sdk.version()
 
     assert transport.sent[0].url == version_url
 
 
+def test_the_plan_limits_are_read_from_the_v3_api_with_the_key(transport: FakeTransport) -> None:
+    sdk = VulnRadar(api_key="test-key", base_url=DEFAULT_URL)
+    sdk._http._session.mount("https://", transport)
+    transport.reply(body={"plans": {}})
+
+    sdk.metadata.plan_limits()
+
+    assert transport.sent[0].url == "https://vulnradar.dev/api/v3/billing/plan-limits"
+    assert transport.sent[0].headers["Authorization"] == "Bearer test-key"
+
+
 @pytest.mark.parametrize(
     ("base_url", "through_proxy"),
     [
-        ("http://localhost:8080/api/v3", False),
-        ("http://127.0.0.1:8080/api/v3", False),
-        ("https://vulnradar.dev/api/v3", True),
+        ("http://localhost:8080/api/v4", False),
+        ("http://127.0.0.1:8080/api/v4", False),
+        ("https://vulnradar.dev/api/v4", True),
     ],
 )
 def test_a_proxy_never_sees_an_unencrypted_request(

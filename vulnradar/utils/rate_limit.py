@@ -23,18 +23,20 @@ _KIND_BY_CODE = {
 }
 
 
-def parse_rate_limit(headers: Mapping[str, str], body: Mapping[str, Any]) -> RateLimitInfo | None:
-    """Collect the limit figures from the headers, falling back to the body.
+def parse_rate_limit(
+    headers: Mapping[str, str], details: Mapping[str, Any]
+) -> RateLimitInfo | None:
+    """Collect the limit figures from the headers, falling back to the error's details.
 
     Returns:
         A RateLimitInfo, or None if the reply carried no usable figure.
     """
-    limit = _count(headers.get("X-RateLimit-Limit"), body.get("limit"))
-    remaining = _count(headers.get("X-RateLimit-Remaining"), body.get("remaining"))
-    used = _count(headers.get("X-RateLimit-Used"), body.get("used"))
+    limit = _count(headers.get("X-RateLimit-Limit"), details.get("limit"))
+    remaining = _count(headers.get("X-RateLimit-Remaining"), details.get("remaining"))
+    used = _count(headers.get("X-RateLimit-Used"), details.get("used"))
     if used is None and limit is not None and remaining is not None:
         used = limit - remaining
-    resets_at = _time(headers.get("X-RateLimit-Reset")) or _time(body.get("resets_at"))
+    resets_at = _time(headers.get("X-RateLimit-Reset")) or _time(details.get("resetsAt"))
 
     if limit is None and used is None and remaining is None and resets_at is None:
         return None
@@ -47,7 +49,7 @@ def rate_limit_kind(
     """Name the limit behind a 429 reply."""
     if code in _KIND_BY_CODE:
         return _KIND_BY_CODE[code]
-    # Servers before 4.0 send no code for these two. Both come with figures, and
+    # A reply whose body was dropped has no code. Of the limits that come with figures,
     # only the key's request budget also says how long to wait.
     if rate_limit is not None:
         return RateLimitKind.API_QUOTA if retry_after is not None else RateLimitKind.DAILY_SCANS

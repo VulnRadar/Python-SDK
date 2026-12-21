@@ -37,7 +37,7 @@ class VulnRadar:
     Args:
         api_key: Your VulnRadar API key. Read from VULNRADAR_TOKEN if not given.
         base_url: The API address. Read from VULNRADAR_API_BASE if not given, else
-            https://vulnradar.dev/api/v3. It must use https unless it points at this
+            https://vulnradar.dev/api/v4. It must use https unless it points at this
             computer.
         timeout: Seconds to wait for the server. Default: 30.
         retries: Extra attempts for a read that fails on the network or with a server

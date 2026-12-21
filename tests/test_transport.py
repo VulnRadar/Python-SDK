@@ -79,6 +79,12 @@ def test_a_success_reply_that_is_not_a_json_object_is_an_error(
     assert len(transport.sent) == 1
 
 
+def test_a_202_reply_is_a_success(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(202, samples.started())
+
+    assert client.scans.start("https://example.com").id == samples.SCAN_ID
+
+
 @pytest.mark.parametrize(
     "failure",
     [requests.exceptions.ReadTimeout(), requests.exceptions.ConnectionError()],
@@ -103,7 +109,7 @@ def test_writes_are_not_retried_after_a_server_error(
     with pytest.raises(ServerError):
         client.scan("https://example.com")
     with pytest.raises(ServerError):
-        client.history.delete(1)
+        client.history.delete(samples.SCAN_ID)
 
     assert len(transport.sent) == 2
 
@@ -205,7 +211,9 @@ def test_a_netrc_entry_cannot_replace_the_key(
     assert transport.sent[0].headers["Authorization"] == "Bearer test-key"
 
 
-@pytest.mark.parametrize("scan_id", ["../keys", "1/delete", "1?x=2", "", ".", ".."])
+@pytest.mark.parametrize(
+    "scan_id", ["../keys", "1/delete", "1?x=2", "", ".", "..", "4711", samples.SCAN_ID.upper()]
+)
 def test_a_scan_id_cannot_change_the_address(
     client: VulnRadar, transport: FakeTransport, scan_id: str
 ) -> None:
@@ -217,12 +225,12 @@ def test_a_scan_id_cannot_change_the_address(
     assert transport.sent == []
 
 
-def test_a_text_scan_id_is_accepted(client: VulnRadar, transport: FakeTransport) -> None:
+def test_a_scan_id_is_accepted(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body={"success": True})
 
-    client.history.delete("0123456789abcdef0123456789abcdef")
+    client.history.delete(samples.SCAN_ID)
 
-    assert transport.sent[0].url == f"{BASE_URL}/history/0123456789abcdef0123456789abcdef"
+    assert transport.sent[0].url == f"{BASE_URL}/history/{samples.SCAN_ID}"
 
 
 @pytest.mark.parametrize(
@@ -299,7 +307,7 @@ def test_a_packed_reply_is_unpacked(client: VulnRadar, transport: FakeTransport)
         headers={"Content-Encoding": "gzip"},
     )
 
-    assert client.history.get(4711).raw == samples.history_entry()
+    assert client.history.get(samples.SCAN_ID).raw == samples.history_entry()
 
 
 def test_a_deflate_reply_is_unpacked(client: VulnRadar, transport: FakeTransport) -> None:
@@ -309,7 +317,7 @@ def test_a_deflate_reply_is_unpacked(client: VulnRadar, transport: FakeTransport
         headers={"Content-Encoding": "deflate"},
     )
 
-    assert client.history.get(4711).raw == samples.history_entry()
+    assert client.history.get(samples.SCAN_ID).raw == samples.history_entry()
 
 
 def test_an_encoding_that_was_not_asked_for_is_refused(
@@ -381,7 +389,7 @@ def test_a_large_error_reply_is_dropped_too(
     transport.reply_stream(Pieces([b"x" * 600, b"x" * 600]), status=500)
 
     with pytest.raises(ServerError) as caught:
-        client.history.delete(1)
+        client.history.delete(samples.SCAN_ID)
 
     assert caught.value.status_code == 500
 
@@ -411,7 +419,7 @@ def test_an_error_reply_that_trickles_is_given_less_time_than_a_success(
     transport.reply_stream(body, status=500)
 
     with pytest.raises(ServerError):
-        client.history.delete(1)
+        client.history.delete(samples.SCAN_ID)
 
     assert body.served == ERROR_BODY_TIME_LIMIT + 1
 
@@ -419,12 +427,12 @@ def test_an_error_reply_that_trickles_is_given_less_time_than_a_success(
 def test_a_download_may_be_larger_than_a_json_reply(
     client: VulnRadar, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 3000)
     monkeypatch.setattr(http, "MAX_FILE_BYTES", 5000)
     transport.reply(body=samples.history_entry())
     transport.reply_stream(Pieces([b"%PDF" + b"x" * 2000] * 2), content_type="application/pdf")
 
-    assert len(client.history.report(4711).content) == 4008
+    assert len(client.history.report(samples.SCAN_ID).content) == 4008
 
 
 def test_a_download_over_the_file_limit_is_dropped(
@@ -435,7 +443,7 @@ def test_a_download_over_the_file_limit_is_dropped(
     transport.reply_stream(Pieces([b"x" * 3000] * 2), content_type="application/pdf")
 
     with pytest.raises(UnexpectedResponseError, match="too large"):
-        client.history.report(4711)
+        client.history.report(samples.SCAN_ID)
 
 
 def test_a_reply_that_never_finishes_arriving_is_dropped(

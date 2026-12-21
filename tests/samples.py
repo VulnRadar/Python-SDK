@@ -1,4 +1,4 @@
-"""Reply bodies shaped like the server's, for versions 3.9.2 and 4.0."""
+"""Reply bodies shaped like API version 4 of the server."""
 
 from __future__ import annotations
 
@@ -28,15 +28,22 @@ def summary(**counts: int) -> dict[str, int]:
     return {**base, "total": sum(base.values())}
 
 
-def started(version: str = "3.9.2", scan_id: int = 4711) -> dict[str, Any]:
-    body: dict[str, Any] = {"scanId": scan_id, "status": "running"}
-    if version == "4.0.0":
-        body |= {"publicId": "0123456789abcdef0123456789abcdef", "quota": {"scans": None}}
-    return body
+SCAN_ID = "0123456789abcdef0123456789abcdef"
+
+
+def quota(**scans: Any) -> dict[str, Any]:
+    window = {"limit": 150, "used": 2, "remaining": 148, "resetsAt": "2026-12-22T00:00:00.000Z"}
+    return {"scans": window | scans, "requests": None}
+
+
+def started(scan_id: str = SCAN_ID) -> dict[str, Any]:
+    """What starting a scan answers (202). The status address is in the Location header."""
+    return {"id": scan_id, "status": "pending", "quota": quota()}
 
 
 def progress(status: str = "running", done: int = 3) -> dict[str, Any]:
     return {
+        "id": SCAN_ID,
         "status": status,
         "currentCategory": "headers",
         "categoriesCompleted": done,
@@ -46,53 +53,47 @@ def progress(status: str = "running", done: int = 3) -> dict[str, Any]:
     }
 
 
-def result(version: str = "3.9.2", **extra: Any) -> dict[str, Any]:
+def result(**extra: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
+        "id": SCAN_ID,
         "url": "https://example.com",
         "scannedAt": "2026-11-28T12:00:00.000Z",
         "duration": 8450,
         "findings": [finding()],
         "summary": summary(high=1),
         "responseHeaders": {"server": "nginx"},
-        "scanHistoryId": 4711,
-        "scanPublicId": "0123456789abcdef0123456789abcdef",
         "tags": [{"tag": "nginx", "source": "auto"}],
         "dangerScore": 42,
         "siteGrade": "B",
+        "outcome": "complete",
     }
-    if version == "4.0.0":
-        body |= {"safetyRating": "caution", "erroredChecks": [], "somethingNew": {"a": 1}}
     return body | extra
 
 
-def completed(version: str = "3.9.2", **extra: Any) -> dict[str, Any]:
-    body: dict[str, Any] = {
+def completed(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": SCAN_ID,
         "status": "completed",
         "currentCategory": None,
         "categoriesCompleted": 17,
         "categoriesTotal": 17,
         "elapsedMs": 8450,
-        "result": result(version, **extra),
+        "result": result(**extra),
+        "outcome": "complete",
     }
-    if version == "4.0.0":
-        body["publicId"] = "0123456789abcdef0123456789abcdef"
-    return body
 
 
-def failed(version: str = "3.9.2", message: str = "The target did not answer.") -> dict[str, Any]:
-    body: dict[str, Any] = {**progress("failed"), "currentCategory": None, "error": message}
+def failed(message: str = "The target did not answer.") -> dict[str, Any]:
+    body: dict[str, Any] = {**progress("failed"), "currentCategory": None}
     del body["partialFindings"]
-    if version == "4.0.0":
-        body |= {"errorMessage": message, "failureKind": "unreachable"}
-    return body
+    return body | {"errorMessage": message, "failureKind": "target_unreachable"}
 
 
-def crawl(version: str = "3.9.2") -> dict[str, Any]:
+def crawl() -> dict[str, Any]:
     page = {
         "url": "https://example.com/login",
-        "scanHistoryId": 4712,
         "findings": [finding("medium")],
-        "findings_count": 1,
+        "findingsCount": 1,
         "summary": summary(medium=1),
         "duration": 900,
     }
@@ -100,28 +101,28 @@ def crawl(version: str = "3.9.2") -> dict[str, Any]:
         "pagesDiscovered": 4,
         "pagesScanned": 1,
         "pagesSkipped": 2,
+        "pagesUnreachable": [{"url": "https://example.com/gone", "reason": "404"}],
         "pages": [page],
     }
-    if version == "4.0.0":
-        details["pagesUnreachable"] = [{"url": "https://example.com/gone", "reason": "404"}]
-    return completed(
-        version, crawl=details, findings=[finding("medium")], summary=summary(medium=1)
-    )
+    return completed(crawl=details, findings=[finding("medium")], summary=summary(medium=1))
 
 
 def history_row(scan_id: str = "a" * 32, status: str = "completed", **extra: Any) -> dict[str, Any]:
-    """A row of the history list. Rows use snake_case, unlike the rest of the API."""
+    """A row of the history list."""
     done = status == "completed"
     return {
         "id": scan_id,
         "url": "https://example.com",
         "summary": summary(high=1) if done else {},
-        "findings_count": 1 if done else 0,
+        "findingsCount": 1 if done else 0,
         "duration": 8450 if done else 0,
-        "scanned_at": "2026-11-28T12:00:00.000Z",
+        "scannedAt": "2026-11-28T12:00:00.000Z",
         "source": "api",
         "status": status,
+        "errorMessage": None,
+        "incomplete": False,
         "tags": [{"tag": "nginx", "source": "auto"}],
+        "targetType": None,
         **extra,
     }
 
@@ -140,18 +141,22 @@ def history_page(
         "offset": offset,
         "maxLimit": 100,
         "truncated": offset + len(rows) < matched,
+        "type": None,
     }
 
 
 def history_entry(**extra: Any) -> dict[str, Any]:
-    """One scan read back from history. Its numeric id is called ``id``."""
-    body = result(**extra)
-    del body["scanHistoryId"], body["scanPublicId"]
-    return {"id": 4711, "notes": "", "userId": 7, "isPublic": False, "teamIds": [], **body}
+    """One scan read back from history, which also tells its notes and who may see it."""
+    return result(**extra) | {
+        "notes": "",
+        "authenticated": False,
+        "isPublic": False,
+        "teamIds": [],
+    }
 
 
-def account(version: str = "3.9.2") -> dict[str, Any]:
-    body: dict[str, Any] = {
+def account() -> dict[str, Any]:
+    return {
         "userId": 7,
         "email": "owner@example.com",
         "name": "Sam",
@@ -162,11 +167,9 @@ def account(version: str = "3.9.2") -> dict[str, Any]:
         "avatarUrl": None,
         "scansPrivateByDefault": True,
         "bulkScanUrls": 25,
+        "key": {"id": 3, "name": "ci", "scopes": ["scan:read", "scan:write"]},
+        "quota": quota(),
     }
-    if version == "4.0.0":
-        body["key"] = {"id": 3, "name": "ci", "scopes": ["scan:read", "scan:write"]}
-        body["quota"] = {"scans": {"limit": 150, "used": 2}, "requests": None}
-    return body
 
 
 def finding_types() -> dict[str, Any]:

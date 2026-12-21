@@ -115,8 +115,10 @@ class ScanService:
             urls: 1 to 100 targets; your plan may allow fewer.
 
         Returns:
-            The server's reply. Each entry of ``results`` has ``success`` and either
-            ``scanId``, to pass to wait(), or ``error``.
+            The server's reply: ``submitted``, ``queued``, ``failed``, ``skipped`` and
+            a row for each address in ``results``. A queued row has ``success`` true
+            and an ``id``, to pass to wait(). A refused one has ``success`` false,
+            ``error`` and a ``code``.
         """
         if isinstance(urls, str) or not 1 <= len(urls) <= _MAX_BULK:
             raise ValueError(f"urls must be a list of 1 to {_MAX_BULK} addresses.")
@@ -160,7 +162,7 @@ class ScanService:
         reply = self._http.post("/scan/authenticated", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(ScanResult.from_dict, reply)
 
-    def verify(self, scan_id: int | str) -> list[Finding]:
+    def verify(self, scan_id: str) -> list[Finding]:
         """Have the server's AI review a stored scan's findings.
 
         A reviewed finding carries the verdict in ``raw`` (``aiVerdict``); one
@@ -169,7 +171,7 @@ class ScanService:
         Raises:
             UnexpectedResponseError: If no finding got a verdict.
         """
-        payload = {"scanHistoryId": scan_id}
+        payload = {"scanId": scan_id_segment(scan_id)}
         reply = self._http.post("/scan/verify", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(_reviewed, reply)
 
@@ -181,16 +183,13 @@ class ScanService:
         reply = self._http.post("/scan/verify-batch", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(_reviewed, reply)
 
-    def status(self, scan_id: int | str) -> ScanStatus:
-        """Ask where a scan stands. Asking does not use up any quota.
-
-        Servers before 4.0 accept only the numeric id.
-        """
+    def status(self, scan_id: str) -> ScanStatus:
+        """Ask where a scan stands. Asking does not use up any quota."""
         return self._status(scan_id)
 
     def wait(
         self,
-        scan_id: int | str,
+        scan_id: str,
         *,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -248,7 +247,7 @@ class ScanService:
                 raise ScanTimeoutError(scan_id, timeout)
             time.sleep(min(pause, remaining))
 
-    def cancel(self, scan_id: int | str) -> None:
+    def cancel(self, scan_id: str) -> None:
         """Stop a running scan.
 
         Raises:
@@ -257,7 +256,7 @@ class ScanService:
         read_reply(_confirm_cancelled, self._http.delete(_status_path(scan_id)))
 
     def _status(
-        self, scan_id: int | str, *, retries: int | None = None, timeout: float | None = None
+        self, scan_id: str, *, retries: int | None = None, timeout: float | None = None
     ) -> ScanStatus:
         reply = self._http.get(_status_path(scan_id), retries=retries, timeout=timeout)
         return read_reply(ScanStatus.from_dict, reply)
@@ -272,7 +271,7 @@ def check_positive(**settings: float) -> None:
             raise ValueError(f"{name} must be greater than zero.")
 
 
-def _status_path(scan_id: int | str) -> str:
+def _status_path(scan_id: str) -> str:
     return f"/scan/status/{scan_id_segment(scan_id)}"
 
 
@@ -302,8 +301,9 @@ def _check_scanners(scanners: Sequence[str]) -> list[str]:
 
 
 def _confirm_cancelled(data: dict[str, Any]) -> None:
-    if data["cancelled"] is not True:
-        raise ValueError("cancelled")
+    # A cancelled scan is a failed one that says why.
+    if data["status"] != "failed" or data["failureKind"] != "cancelled":
+        raise ValueError("failureKind")
 
 
 def _reviewed(data: dict[str, Any]) -> list[Finding]:

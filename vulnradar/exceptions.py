@@ -42,7 +42,7 @@ class VulnRadarError(Exception):
         self.request_id = request_id
         self.retry_after = retry_after
         self.body: dict[str, Any] = dict(body or {})
-        self.scan_id: int | str | None = None
+        self.scan_id: str | None = None
 
 
 class AuthenticationError(VulnRadarError):
@@ -157,7 +157,7 @@ class ScanFailedError(VulnRadarError):
 
     def __init__(
         self,
-        scan_id: int | str,
+        scan_id: str,
         reason: str | None = None,
         *,
         failure_kind: str | None = None,
@@ -171,7 +171,7 @@ class ScanFailedError(VulnRadarError):
 class ScanTimeoutError(VulnRadarError):
     """Raised when a scan is not finished in the time allowed. It keeps running."""
 
-    def __init__(self, scan_id: int | str, timeout: float) -> None:
+    def __init__(self, scan_id: str, timeout: float) -> None:
         super().__init__(
             f"Scan {scan_id} was not finished after {timeout} seconds. It has not been "
             "cancelled: wait for it again, or cancel it."
@@ -182,10 +182,10 @@ class ScanTimeoutError(VulnRadarError):
 class NoResultError(UnexpectedResponseError):
     """Raised for a stored scan that has no result: it is running, or it failed."""
 
-    def __init__(self, scan_id: int | str, *, body: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, scan_id: str, *, body: Mapping[str, Any] | None = None) -> None:
         super().__init__(
             f"Scan {scan_id} has no result: it is still running or it failed. "
-            "client.scans.status() says which; servers before 4.0 need the numeric id.",
+            "client.scans.status() says which.",
             body=body,
         )
         self.scan_id = scan_id

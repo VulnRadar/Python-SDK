@@ -1,4 +1,4 @@
-BASE_URL: str = "https://vulnradar.dev/api/v3"
+BASE_URL: str = "https://vulnradar.dev/api/v4"
 
 # The same names the vulnradar command line tool reads.
 API_KEY_ENV: str = "VULNRADAR_TOKEN"
