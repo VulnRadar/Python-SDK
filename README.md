@@ -516,7 +516,7 @@ from vulnradar import RateLimitError, VulnRadar
 client = VulnRadar()
 
 
-def read_scan(scan_id: int):
+def read_scan(scan_id: str):
     try:
         return client.history.get(scan_id)
     except RateLimitError as e:
@@ -549,3 +549,5 @@ See [CONTRIBUTING.md](https://github.com/VulnRadar/Python-SDK/blob/main/CONTRIBU
 ## License
 
 MIT. See [LICENSE](https://github.com/VulnRadar/Python-SDK/blob/main/LICENSE) for details.
+
+VulnRadar, operated by WSLATL LLC (a Missouri limited liability company, doing business as VulnRadar).

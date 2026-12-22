@@ -15,7 +15,7 @@ authors = [
   { name = "FedxD", email = "official@fedxd.net" },
 ]
 maintainers = [
-  { name = "VulnRadar" },
+  { name = "VulnRadar (WSLATL LLC)" },
 ]
 
 keywords = ["security", "vulnerability", "scanning", "sdk", "api"]

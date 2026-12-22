@@ -45,6 +45,8 @@ against a live server that runs it.
   `code` and `details`, and the figures of a rate limit from `details`.
 - `scans.verify()` names the scan as `scanId`, and `scans.cancel()` checks that the scan
   is now `failed` with `failureKind` `cancelled`.
+- The README, the security policy and the package's maintainer name say that VulnRadar is
+  operated by WSLATL LLC. The license is unchanged.
 
 ### Known limits
 
