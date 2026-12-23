@@ -13,6 +13,7 @@ from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
 from vulnradar import (
     CrawlResult,
+    InvalidURLError,
     NetworkError,
     NotFoundError,
     RateLimitError,
@@ -87,7 +88,7 @@ def test_start_sends_the_chosen_options(client: VulnRadar, transport: FakeTransp
 
     client.scans.start(
         "https://example.com",
-        scanners=[Scanner.HEADERS, "ssl", "active-probes:xss"],
+        scanners=[Scanner.HEADERS, "ssl", "active-probes:graphql-depth"],
         public=False,
         capture_screenshot=True,
         port_scan=True,
@@ -96,7 +97,7 @@ def test_start_sends_the_chosen_options(client: VulnRadar, transport: FakeTransp
 
     assert transport.sent_json() == {
         "url": "https://example.com",
-        "scanners": ["headers", "ssl", "active-probes:xss"],
+        "scanners": ["headers", "ssl", "active-probes:graphql-depth"],
         "isPublic": False,
         "captureScreenshot": True,
         "portScan": True,
@@ -127,6 +128,42 @@ def test_a_crawl_returns_its_pages(
     assert result.pages[0].summary.medium == 1
     assert result.pages_unreachable[0]["reason"] == "404"
     assert result.summary.medium == 1
+
+
+@pytest.mark.parametrize(
+    ("site", "page", "sent"),
+    [
+        ("https://example.com", "example.com/login", "https://example.com/login"),
+        ("example.com", "https://EXAMPLE.com:443/a", "https://EXAMPLE.com:443/a"),
+        ("http://example.com:80", "http://example.com/a", "http://example.com/a"),
+        ("https://b\u00fccher.example", "https://xn--bcher-kva.example/", None),
+    ],
+)
+def test_the_pages_of_a_crawl_are_sent_with_their_scheme(
+    client: VulnRadar, transport: FakeTransport, site: str, page: str, sent: str | None
+) -> None:
+    transport.reply(body=samples.started())
+
+    client.scans.start_crawl(site, urls=[page])
+
+    assert transport.sent_json()["urls"] == [sent or page]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "https://www.example.com/login",
+        "http://example.com/login",
+        "https://example.com:8443/login",
+    ],
+)
+def test_a_page_the_server_would_silently_leave_out_is_refused(
+    client: VulnRadar, transport: FakeTransport, page: str
+) -> None:
+    with pytest.raises(InvalidURLError, match="scheme, host and port"):
+        client.scan_crawl("https://example.com", urls=["https://example.com/", page])
+
+    assert transport.sent == []
 
 
 def test_a_crawl_without_crawl_details_is_an_error(

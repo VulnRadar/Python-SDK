@@ -42,7 +42,7 @@ def test_version(client: VulnRadar) -> None:
     result = client.version()
 
     assert result.current
-    assert result.engine
+    assert result.api
 
 
 def test_the_key_has_an_account(client: VulnRadar) -> None:

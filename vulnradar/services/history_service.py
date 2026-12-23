@@ -183,9 +183,8 @@ class HistoryService:
     ) -> Report:
         """Download a report of a finished scan.
 
-        The scan is read first, using a second request of the key's quota: the
-        server also makes reports of scans that are running or failed, and those
-        list no findings.
+        The scan is read first, using a second request of the key's quota, because
+        the report itself may not say what the scan did not check.
 
         Args:
             scan_id: The id of the scan.

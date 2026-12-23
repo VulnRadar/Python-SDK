@@ -33,7 +33,7 @@ SCAN_ID = "0123456789abcdef0123456789abcdef"
 
 def quota(**scans: Any) -> dict[str, Any]:
     window = {"limit": 150, "used": 2, "remaining": 148, "resetsAt": "2026-12-22T00:00:00.000Z"}
-    return {"scans": window | scans, "requests": None}
+    return {"scans": window | scans, "requests": window}
 
 
 def started(scan_id: str = SCAN_ID) -> dict[str, Any]:
@@ -86,7 +86,12 @@ def completed(**extra: Any) -> dict[str, Any]:
 def failed(message: str = "The target did not answer.") -> dict[str, Any]:
     body: dict[str, Any] = {**progress("failed"), "currentCategory": None}
     del body["partialFindings"]
-    return body | {"errorMessage": message, "failureKind": "target_unreachable"}
+    return body | {
+        "errorMessage": message,
+        "failureKind": "target_unreachable",
+        "outcome": "unreachable",
+        "outcomeReason": message,
+    }
 
 
 def crawl() -> dict[str, Any]:
@@ -123,6 +128,7 @@ def history_row(scan_id: str = "a" * 32, status: str = "completed", **extra: Any
         "incomplete": False,
         "tags": [{"tag": "nginx", "source": "auto"}],
         "targetType": None,
+        "crawlPage": False,
         **extra,
     }
 

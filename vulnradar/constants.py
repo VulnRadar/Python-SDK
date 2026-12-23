@@ -34,6 +34,9 @@ ACTIVE_PROBES: tuple[str, ...] = (
     "cors",
     "http-methods",
     "x-forwarded-host",
+    # These two write no finding, only answers for the server's API report.
+    "api-methods",
+    "graphql-depth",
 )
 
 # For the calls the server answers only when the work is done, which can take minutes.

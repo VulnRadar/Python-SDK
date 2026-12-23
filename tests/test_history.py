@@ -83,6 +83,16 @@ def test_a_row_without_the_incomplete_flag_does_not_say_whether_it_is_complete(
     assert client.history.list().scans[0].incomplete is None
 
 
+def test_one_page_of_a_crawl_is_not_a_complete_scan(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body=samples.history_page(samples.history_row(crawlPage=True)))
+    transport.reply(body=samples.history_entry(crawlPage={"crawlId": "b" * 32}))
+
+    assert client.history.list().scans[0].incomplete is True
+    assert client.history.get(samples.SCAN_ID).incomplete == ["host-checks"]
+
+
 def test_the_list_can_be_searched_and_paged(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body=samples.history_page())
 

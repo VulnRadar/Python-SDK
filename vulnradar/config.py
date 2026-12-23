@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -70,4 +71,8 @@ def _clean_base_url(base_url: str) -> str:
         raise ValueError("base_url cannot hold a user name, password, query or fragment.")
     if not parts.path:
         raise ValueError(f"base_url must include the API path, as in {BASE_URL}.")
+    # Another version would start a scan and count it, and then answer in another shape.
+    version = parts.path.rsplit("/", 1)[1]
+    if re.fullmatch(r"v\d+", version) and version != "v4":
+        raise ValueError(f"base_url must point at version 4 of the API, as in {BASE_URL}.")
     return url

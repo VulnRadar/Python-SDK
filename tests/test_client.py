@@ -22,15 +22,13 @@ def test_requests_carry_the_key(client: VulnRadar, transport: FakeTransport) -> 
 def test_version_is_read_from_the_unversioned_path(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(
-        body={"current": "4.0.0", "latest": "4.0.0", "engine": "4.0.0", "status": "up-to-date"}
-    )
+    transport.reply(body={"current": "4", "latest": None, "engine": None, "status": "unknown"})
 
     info = client.version()
 
     assert transport.sent[0].method == "GET"
     assert transport.sent[0].url == "https://api.example.test/api/version"
-    assert (info.current, info.engine, info.status) == ("4.0.0", "4.0.0", "up-to-date")
+    assert (info.current, info.engine, info.status) == ("4", None, "unknown")
     assert info.message is None
 
 

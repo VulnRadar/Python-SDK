@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from typing import Any, TypedDict, Unpack
+from urllib.parse import urlsplit
 
 from ..constants import (
     ACTIVE_PROBES,
@@ -13,6 +15,7 @@ from ..constants import (
 )
 from ..enums import Scanner, ScanState
 from ..exceptions import (
+    InvalidURLError,
     NetworkError,
     RateLimitError,
     ScanFailedError,
@@ -22,7 +25,7 @@ from ..exceptions import (
     VulnRadarError,
 )
 from ..http import HTTPClient
-from ..models.fields import required_list
+from ..models.fields import integer, mapping, required_list
 from ..models.findings import Finding
 from ..models.scan_result import ScanResult
 from ..models.scan_status import ScanJob, ScanStatus
@@ -96,10 +99,14 @@ class ScanService:
             url: Where the crawl starts.
             urls: Pages to scan, on the same origin. The server finds them if None.
             scanners: Scanner names to run; see Scanner.
+
+        Raises:
+            InvalidURLError: If the target cannot be scanned, or a page is not on
+                its origin.
         """
         payload = _payload(url, scanners, options)
         if urls is not None:
-            payload["urls"] = [validate_url(page) for page in urls]
+            payload["urls"] = [_page_of(url, page) for page in urls]
         return self._start("/scan/crawl", payload)
 
     def bulk(
@@ -166,10 +173,11 @@ class ScanService:
         """Have the server's AI review a stored scan's findings.
 
         A reviewed finding carries the verdict in ``raw`` (``aiVerdict``); one
-        without it was not reviewed.
+        without it was not reviewed. If the review covered only some of them, the
+        others keep the verdict of an earlier review.
 
         Raises:
-            UnexpectedResponseError: If no finding got a verdict.
+            UnexpectedResponseError: If this review gave no verdict.
         """
         payload = {"scanId": scan_id_segment(scan_id)}
         reply = self._http.post("/scan/verify", payload, timeout=SLOW_REQUEST_TIMEOUT)
@@ -287,6 +295,25 @@ def _payload(url: str, scanners: Sequence[str] | None, options: ScanOptions) -> 
     return payload
 
 
+def _page_of(site: str, page: str) -> str:
+    # The server leaves out a page without a scheme or on another origin, and does
+    # not say so, which would make the crawl look complete.
+    target = with_scheme(page)
+    if _origin(target) != _origin(with_scheme(site)):
+        raise InvalidURLError(
+            page, "Every page of a crawl must have the scheme, host and port of its url."
+        )
+    return target
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    with suppress(UnicodeError):
+        host = host.encode("idna").decode()
+    return parts.scheme, host, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+
+
 def _check_scanners(scanners: Sequence[str]) -> list[str]:
     # Older servers accept an unknown name and then run nothing, which looks clean.
     if isinstance(scanners, str) or not scanners:
@@ -308,8 +335,10 @@ def _confirm_cancelled(data: dict[str, Any]) -> None:
 
 def _reviewed(data: dict[str, Any]) -> list[Finding]:
     findings = [Finding.from_dict(item) for item in required_list(data, "findings")]
-    # A server without working AI hands the findings back untouched.
-    if findings and not any(item.raw.get("aiVerdict") for item in findings):
+    # A server without working AI hands the findings back untouched, with the
+    # verdicts of an earlier review if there was one.
+    judged_none = integer(mapping(data.get("ai")).get("verdicts")) == 0
+    if findings and (judged_none or not any(i.raw.get("aiVerdict") for i in findings)):
         raise UnexpectedResponseError(
             "The server returned no AI verdicts: its AI is not set up, failed, or had "
             "nothing it could review.",

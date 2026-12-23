@@ -11,8 +11,9 @@ class VersionInfo:
     """The server's version."""
 
     current: str
+    """Only the major version, such as ``4``, from servers on 4.0."""
     latest: str | None
-    """None when the server could not find out."""
+    """None when the server does not say."""
     engine: str | None
     status: str
     """``up-to-date``, ``behind``, ``ahead`` or ``unknown``."""

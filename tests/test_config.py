@@ -91,6 +91,8 @@ def test_a_malformed_key_is_refused_without_being_repeated(key: str) -> None:
         "https://vulnradar.dev",
         "https://vulnradar.dev/",
         "http://localhost:8080",
+        "https://vulnradar.dev/api/v3",
+        "https://vulnradar.dev/api/v3/",
         "",
     ],
 )

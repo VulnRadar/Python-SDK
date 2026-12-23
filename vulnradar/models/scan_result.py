@@ -64,4 +64,7 @@ def _incomplete(data: dict[str, Any]) -> list[str]:
     session = mapping(data.get("authReport")).get("status")
     if session in ("lost", "failed") and "authenticated-session" not in areas:
         areas.append("authenticated-session")
+    # One page of a crawl: DNS, TLS and other host checks are only on the crawl itself.
+    if data.get("crawlPage"):
+        areas.append("host-checks")
     return areas

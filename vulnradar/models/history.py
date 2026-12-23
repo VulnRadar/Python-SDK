@@ -29,7 +29,11 @@ class HistoryScan:
     source: str | None
     tags: list[str]
     incomplete: bool | None
-    """Whether part of the scan is missing. None if the server does not say."""
+    """Whether part of the scan is missing. None if the server does not say.
+
+    True for one page of a crawl, which had no host checks. For a crawl, False does
+    not count pages that could not be read: history.get() does.
+    """
     error: str | None
     """Why the scan failed, from servers that say."""
     raw: dict[str, Any] = field(repr=False)
@@ -44,7 +48,8 @@ class HistoryScan:
         has_result = (
             status in ("", "completed") and isinstance(summary, dict) and "total" in summary
         )
-        incomplete = data.get("incomplete")
+        # A page of a crawl had only page checks; the crawl has a row of its own.
+        incomplete = data.get("crawlPage") is True or data.get("incomplete")
         return cls(
             id=scan_id,
             url=text(data.get("url")) or "",

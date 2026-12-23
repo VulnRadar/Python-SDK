@@ -19,7 +19,8 @@ against a live server that runs it.
 ### Upgrading from 3.0.0
 
 - The default `base_url` is `https://vulnradar.dev/api/v4`. A `base_url` that points at
-  API version 3 no longer works, because the replies differ.
+  another version, such as `/api/v3`, raises `ValueError`, because the replies differ.
+  That includes one in `VULNRADAR_API_BASE`.
 - A scan has one id, the 32 character text `id`. Numbers are not accepted any more, and a
   number you stored from 3.0 has to be swapped once for the `id` in the history list. Every
   call that takes a scan id (`scans.status()`, `wait()`, `cancel()`, `verify()` and
@@ -34,6 +35,8 @@ against a live server that runs it.
 - `Account.bulk_scan_urls` is `None` for no limit, and so are a `limit` or `remaining` in
   `Account.quota`.
 - `ScanStatus.error` is the scan's `errorMessage`, and `HistoryScan.id` is always text.
+- `version()` tells an API key only the server's major version, such as `4`. `engine` and
+  `latest` are `None`.
 - `vulnradar.utils.scan_id.scan_id_segment()` takes only a scan id, and no longer a name.
   The looser check that remains for the request id of a subdomain search is
   `request_id_segment()` in the same module.
@@ -45,14 +48,28 @@ against a live server that runs it.
   `code` and `details`, and the figures of a rate limit from `details`.
 - `scans.verify()` names the scan as `scanId`, and `scans.cancel()` checks that the scan
   is now `failed` with `failureKind` `cancelled`.
+- The probes `active-probes:api-methods` and `active-probes:graphql-depth` are accepted.
 - The README, the security policy and the package's maintainer name say that VulnRadar is
   operated by WSLATL LLC. The license is unchanged.
+
+### Fixed
+
+- A page named for a crawl without a scheme was left out by the server without a word, and
+  the crawl looked complete. It now gets `https://`, and a page on another origin raises
+  `InvalidURLError`.
+- One page of a crawl, read from the history, no longer looks like a complete scan. It had
+  no host checks such as DNS and TLS, so `incomplete` holds `host-checks`, and is `True`
+  in the history list.
+- `scans.verify()` raises when the review gave no verdict, also if the findings still carry
+  verdicts of an earlier one.
 
 ### Known limits
 
 - `metadata.plan_limits()` still reads `/api/v3/billing/plan-limits`, because API version
   4 has no public address for it. It stops working when the server ends API version 3,
   about six months after 4.0 is released, and then raises an error.
+- The server does not say when it leaves a named page out of a crawl because of its access
+  rules. Compare `pages` and `pages_unreachable` with the pages you named.
 
 ## 3.0.0
 

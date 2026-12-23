@@ -146,7 +146,8 @@ class VulnRadar:
             **options: See ScanOptions.
 
         Returns:
-            The merged result, with each page in ``pages``.
+            The merged result, with each page in ``pages``. The server does not say so
+            when it leaves out a named page that its access rules block.
         """
         check_positive(timeout=timeout)
         job = self.scans.start_crawl(url, urls, scanners, **options)
@@ -201,9 +202,10 @@ class VulnRadar:
         return read_reply(Account.from_dict, self._http.get("/auth/me"))
 
     def version(self) -> VersionInfo:
-        """Retrieve the current API version and engine status.
+        """The server's version.
 
-        Returns:
-            A VersionInfo object with version strings and status fields.
+        A server on 4.0 tells an API key only its major version, such as ``4``, and
+        the API versions it offers. ``engine`` and ``latest`` are then None and
+        ``status`` is ``unknown``.
         """
         return read_reply(VersionInfo.from_dict, self._http.get_version())

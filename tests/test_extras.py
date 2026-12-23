@@ -132,13 +132,24 @@ def test_a_login_without_a_known_method_is_not_sent(
 
 
 def test_findings_can_be_reviewed_by_scan(client: VulnRadar, transport: FakeTransport) -> None:
-    transport.reply(body={"success": True, "findings": [samples.finding(aiVerdict="confirmed")]})
+    ai = {"configured": True, "verdicts": 1, "attempted": 1}
+    transport.reply(body={"findings": [samples.finding(aiVerdict="confirmed")], "ai": ai})
 
     findings = client.scans.verify(samples.SCAN_ID)
 
     assert sent(transport) == ("POST", "/scan/verify")
     assert transport.sent_json() == {"scanId": samples.SCAN_ID}
     assert findings[0].raw["aiVerdict"] == "confirmed"
+
+
+def test_a_review_that_judged_nothing_is_an_error_despite_older_verdicts(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    ai = {"configured": True, "verdicts": 0, "attempted": 1}
+    transport.reply(body={"findings": [samples.finding(aiVerdict="confirmed")], "ai": ai})
+
+    with pytest.raises(UnexpectedResponseError, match="no AI verdicts"):
+        client.scans.verify(samples.SCAN_ID)
 
 
 def test_findings_can_be_reviewed_on_their_own(client: VulnRadar, transport: FakeTransport) -> None:

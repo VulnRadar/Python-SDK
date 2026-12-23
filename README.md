@@ -85,7 +85,7 @@ client = VulnRadar(
 )
 ```
 
-- `base_url` must include the API path and use `https`. Plain `http` is accepted only for
+- `base_url` must point at version 4 of the API and use `https`. Plain `http` is accepted only for
   this computer (`localhost`, `127.0.0.1` or `::1`) and never goes through a proxy.
 - Only reads are retried, after a network failure or a 5xx reply. A request that starts or
   deletes something is sent once. A `Retry-After` of up to 30 seconds is honoured; a longer
@@ -131,7 +131,8 @@ if result.incomplete:
 A scan without findings is not necessarily clean: check `result.incomplete`, which lists
 what was not checked. `page-checks` means some checks failed to run, and
 `crawl-pages-not-scanned` means a crawl left pages out, for example when your quota ran
-out. Findings your account marked as false positives are included, with
+out. `host-checks` marks one page of a crawl, read from the history: its DNS, TLS and
+other host checks are in the result of the crawl. Findings your account marked as false positives are included, with
 `finding.suppressed` set.
 
 Scanner names are checked before anything is sent, because some servers accept a misspelt
@@ -204,6 +205,10 @@ result = client.scan_crawl(
 )
 ```
 
+Every page needs the scheme, host and port of the site, or `InvalidURLError` is raised
+before anything is sent. The server leaves out a page that its access rules block and
+does not say so, so compare `result.pages` and `result.pages_unreachable` with your list.
+
 ---
 
 ## Discover URLs
@@ -256,8 +261,9 @@ reviewed = client.scans.verify(result.id)
 text = client.history.summary(result.id)
 ```
 
-A reviewed finding has `raw["aiVerdict"]`. If none got a verdict, the call raises
-`UnexpectedResponseError` instead of returning findings that look approved.
+A reviewed finding has `raw["aiVerdict"]`. If the review gave no verdict, the call raises
+`UnexpectedResponseError` instead of returning findings that look approved. If it covered
+only some findings, the others keep the verdict of an earlier review.
 
 ---
 
@@ -304,7 +310,10 @@ for scan in page.scans:
 
 `summary` and `findings_count` are `None` for a scan that is still running or failed, so it
 never looks like a scan without findings. A finished scan can still be partial: check
-`scan.incomplete`, or `incomplete` on `history.get()`, before calling a scan clean.
+`scan.incomplete` before calling it clean. For a crawl, check `incomplete` on
+`history.get()`, because the list does not count pages that could not be read. Each page
+of a crawl also has a row of its own, which is always `incomplete`: the host checks are in
+the crawl's row.
 
 `iterate()` goes through every page for you; each page uses one request of your key's
 quota. A scan that finishes while you iterate can be missed.
@@ -342,8 +351,8 @@ if report.incomplete:
     print("Not everything was checked:", report.incomplete)
 ```
 
-A report takes two requests: the scan is read first, and one that is still running or
-failed raises `NoResultError`, because the server's report of it would list no findings.
+A report takes two requests: the scan is read first, to tell what it did not check. One
+that is still running or failed raises `NoResultError`.
 
 The formats are `JSON`, `SARIF`, `PDF`, `MARKDOWN`, `COMPLIANCE` and `CSV`.
 `include_suppressed` keeps findings marked as false positives, and `apply_triage` applies
@@ -399,11 +408,12 @@ for ft in catalog.types:
 ```python
 info = client.version()
 
-print(info.current)
-print(info.latest)  # None if the server could not find out
-print(info.engine)
-print(info.status)
+print(info.current)  # "4"
+print(info.api)      # the API versions the server offers
 ```
+
+Servers on 4.0 tell an API key only the major version: `latest` and `engine` are `None` and
+`status` is `unknown`.
 
 ---
 
