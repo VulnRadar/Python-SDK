@@ -2,17 +2,32 @@ from __future__ import annotations
 
 import re
 
-# Numbers, and the longer text ids newer servers hand out.
-_SCAN_ID = re.compile(r"[A-Za-z0-9_-]+")
+# What API version 4 calls a scan: 32 lowercase hexadecimal characters.
+_SCAN_ID = re.compile(r"[0-9a-f]{32}")
+_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
-def scan_id_segment(scan_id: int | str, name: str = "scan id") -> str:
+def scan_id_segment(scan_id: str) -> str:
     """Return a scan id that is safe to put in an address.
+
+    Raises:
+        ValueError: If it is not a scan id of API version 4. Version 3 numbers are
+            not accepted: read the text ``id`` from the scan or from the history.
+    """
+    if not isinstance(scan_id, str) or not _SCAN_ID.fullmatch(scan_id):
+        raise ValueError(
+            f"Not a valid scan id: {scan_id!r}. A scan id is 32 lowercase hexadecimal "
+            "characters, as in the id of a scan or a history entry."
+        )
+    return scan_id
+
+
+def request_id_segment(request_id: str) -> str:
+    """Return a request id of your own that is safe to put in an address.
 
     Raises:
         ValueError: If it holds anything that could change the address.
     """
-    text = str(scan_id)
-    if not _SCAN_ID.fullmatch(text):
-        raise ValueError(f"Not a valid {name}: {text!r}")
-    return text
+    if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
+        raise ValueError(f"Not a valid request id: {request_id!r}")
+    return request_id

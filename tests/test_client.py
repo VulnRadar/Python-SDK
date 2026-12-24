@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests import samples
 from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
 from vulnradar import InvalidURLError, Severity, VulnRadar
@@ -21,15 +22,13 @@ def test_requests_carry_the_key(client: VulnRadar, transport: FakeTransport) -> 
 def test_version_is_read_from_the_unversioned_path(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(
-        body={"current": "3.9.2", "latest": "3.9.2", "engine": "3.3.2", "status": "up-to-date"}
-    )
+    transport.reply(body={"current": "4", "latest": None, "engine": None, "status": "unknown"})
 
     info = client.version()
 
     assert transport.sent[0].method == "GET"
     assert transport.sent[0].url == "https://api.example.test/api/version"
-    assert (info.current, info.engine, info.status) == ("3.9.2", "3.3.2", "up-to-date")
+    assert (info.current, info.engine, info.status) == ("4", None, "unknown")
     assert info.message is None
 
 
@@ -46,16 +45,25 @@ def test_discover_posts_the_target(client: VulnRadar, transport: FakeTransport) 
 def test_history_get_and_delete_address_one_scan(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(body={"url": "https://example.com", "findings": [], "summary": {"total": 0}})
+    transport.reply(body=samples.history_entry())
     transport.reply(body={"success": True})
 
-    client.history.get(123)
-    client.history.delete(123)
+    client.history.get(samples.SCAN_ID)
+    client.history.delete(samples.SCAN_ID)
 
     assert [(sent.method, sent.url) for sent in transport.sent] == [
-        ("GET", f"{BASE_URL}/history/123"),
-        ("DELETE", f"{BASE_URL}/history/123"),
+        ("GET", f"{BASE_URL}/history/{samples.SCAN_ID}"),
+        ("DELETE", f"{BASE_URL}/history/{samples.SCAN_ID}"),
     ]
+
+
+def test_a_numeric_scan_id_is_refused_before_anything_is_sent(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    with pytest.raises(ValueError, match="scan id"):
+        client.history.get(123)  # type: ignore[arg-type]
+
+    assert transport.sent == []
 
 
 def test_finding_types_are_read_from_the_data_list(

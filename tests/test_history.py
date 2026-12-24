@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -17,6 +19,8 @@ from vulnradar import (
     UnexpectedResponseError,
     VulnRadar,
 )
+
+ERROR = {"error": "bad gateway", "code": "bad_gateway", "requestId": "req-1"}
 
 
 def query(transport: FakeTransport, index: int = -1) -> str:
@@ -60,21 +64,33 @@ def test_a_finished_row_without_a_summary_has_no_counts(
     assert (scan.summary, scan.findings_count) == (None, None)
 
 
-def test_newer_rows_say_what_went_wrong(client: VulnRadar, transport: FakeTransport) -> None:
-    row = samples.history_row(status="failed", error_message="No answer.", incomplete=False)
+def test_a_failed_row_says_what_went_wrong(client: VulnRadar, transport: FakeTransport) -> None:
+    row = samples.history_row(status="failed", errorMessage="No answer.", incomplete=True)
     transport.reply(body=samples.history_page(row))
 
     scan = client.history.list().scans[0]
 
-    assert (scan.error, scan.incomplete) == ("No answer.", False)
+    assert (scan.error, scan.incomplete) == ("No answer.", True)
 
 
-def test_older_rows_do_not_say_whether_they_are_complete(
+def test_a_row_without_the_incomplete_flag_does_not_say_whether_it_is_complete(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(body=samples.history_page(samples.history_row()))
+    row = samples.history_row()
+    del row["incomplete"]
+    transport.reply(body=samples.history_page(row))
 
     assert client.history.list().scans[0].incomplete is None
+
+
+def test_one_page_of_a_crawl_is_not_a_complete_scan(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body=samples.history_page(samples.history_row(crawlPage=True)))
+    transport.reply(body=samples.history_entry(crawlPage={"crawlId": "b" * 32}))
+
+    assert client.history.list().scans[0].incomplete is True
+    assert client.history.get(samples.SCAN_ID).incomplete == ["host-checks"]
 
 
 def test_the_list_can_be_searched_and_paged(client: VulnRadar, transport: FakeTransport) -> None:
@@ -130,13 +146,13 @@ def test_iterating_asks_only_as_far_as_it_is_read(
     assert len(transport.sent) == 1
 
 
-def test_a_scan_is_read_back_by_either_id(client: VulnRadar, transport: FakeTransport) -> None:
+def test_a_scan_is_read_back_by_its_id(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body=samples.history_entry())
 
-    result = client.history.get("a" * 32)
+    result = client.history.get(samples.SCAN_ID)
 
-    assert transport.sent[0].url == f"{BASE_URL}/history/{'a' * 32}"
-    assert (result.scan_history_id, result.summary.high, result.notes) == (4711, 1, "")
+    assert transport.sent[0].url == f"{BASE_URL}/history/{samples.SCAN_ID}"
+    assert (result.id, result.summary.high, result.notes) == (samples.SCAN_ID, 1, "")
 
 
 def test_a_stored_crawl_comes_back_with_its_pages(
@@ -145,7 +161,7 @@ def test_a_stored_crawl_comes_back_with_its_pages(
     crawl = samples.crawl()["result"]["crawl"]
     transport.reply(body=samples.history_entry(crawl=crawl))
 
-    result = client.history.get(4711)
+    result = client.history.get(samples.SCAN_ID)
 
     assert isinstance(result, CrawlResult)
     assert result.incomplete == ["crawl-pages-not-scanned"]
@@ -158,10 +174,10 @@ def test_reading_a_scan_without_a_result_says_so(
     transport.reply(body=samples.history_entry(summary={}, findings=findings))
 
     with pytest.raises(NoResultError) as caught:
-        client.history.get(4711)
+        client.history.get(samples.SCAN_ID)
 
     assert isinstance(caught.value, UnexpectedResponseError)
-    assert caught.value.scan_id == 4711
+    assert caught.value.scan_id == samples.SCAN_ID
     assert "still running or it failed" in caught.value.message
 
 
@@ -170,10 +186,10 @@ def test_notes_visibility_and_teams_can_be_changed(
 ) -> None:
     transport.reply(body={"notes": "seen", "isPublic": False, "teamId": 3, "teamIds": [3, 4]})
 
-    settings = client.history.update(4711, notes="seen", public=False, team_ids=[3, 4])
+    settings = client.history.update(samples.SCAN_ID, notes="seen", public=False, team_ids=[3, 4])
 
     assert transport.sent[0].method == "PATCH"
-    assert transport.sent[0].url == f"{BASE_URL}/history/4711"
+    assert transport.sent[0].url == f"{BASE_URL}/history/{samples.SCAN_ID}"
     assert transport.sent_json() == {"notes": "seen", "isPublic": False, "teamIds": [3, 4]}
     assert (settings.notes, settings.is_public, settings.team_ids) == ("seen", False, [3, 4])
 
@@ -181,7 +197,7 @@ def test_notes_visibility_and_teams_can_be_changed(
 def test_a_change_can_empty_a_field(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body={"notes": "", "isPublic": True, "teamIds": []})
 
-    client.history.update(4711, notes="", team_ids=[])
+    client.history.update(samples.SCAN_ID, notes="", team_ids=[])
 
     assert transport.sent_json() == {"notes": "", "teamIds": []}
 
@@ -191,16 +207,16 @@ def test_a_change_the_server_would_refuse_or_cut_is_not_sent(
     client: VulnRadar, transport: FakeTransport, changes: dict[str, str]
 ) -> None:
     with pytest.raises(ValueError, match=r"notes|change"):
-        client.history.update(4711, **changes)  # type: ignore[arg-type]
+        client.history.update(samples.SCAN_ID, **changes)  # type: ignore[arg-type]
 
     assert transport.sent == []
 
 
 def test_a_change_is_sent_once(client: VulnRadar, transport: FakeTransport) -> None:
-    transport.reply(502, {"error": "bad gateway"})
+    transport.reply(502, ERROR)
 
     with pytest.raises(ServerError):
-        client.history.update(4711, public=True)
+        client.history.update(samples.SCAN_ID, public=True)
 
     assert len(transport.sent) == 1
 
@@ -234,9 +250,9 @@ def test_a_report_is_returned_as_the_server_sent_it(
         headers={"Content-Disposition": 'attachment; filename="vulnradar-example.com.pdf"'},
     )
 
-    report = client.history.report(4711, ReportFormat.PDF)
+    report = client.history.report(samples.SCAN_ID, ReportFormat.PDF)
 
-    assert transport.sent[1].url == f"{BASE_URL}/history/4711/report?format=pdf"
+    assert transport.sent[1].url == f"{BASE_URL}/history/{samples.SCAN_ID}/report?format=pdf"
     assert transport.sent[1].headers["Accept"] == "*/*"
     assert report.content == b"%PDF-1.7 \x00\xff"
     assert report.content_type == "application/pdf"
@@ -247,7 +263,9 @@ def test_a_report_can_be_adjusted(client: VulnRadar, transport: FakeTransport) -
     transport.reply(body=samples.history_entry())
     transport.reply(raw=b"{}", content_type="application/json")
 
-    report = client.history.report(4711, "json", include_suppressed=True, apply_triage=True)
+    report = client.history.report(
+        samples.SCAN_ID, "json", include_suppressed=True, apply_triage=True
+    )
 
     assert query(transport) == "format=json&includeSuppressed=true&applyTriage=true"
     assert (report.content, report.filename) == (b"{}", None)
@@ -264,12 +282,12 @@ def test_a_report_name_that_is_a_path_is_dropped(
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
-    assert client.history.report(4711, ReportFormat.CSV).filename is None
+    assert client.history.report(samples.SCAN_ID, ReportFormat.CSV).filename is None
 
 
 def test_an_unknown_report_format_is_refused(client: VulnRadar, transport: FakeTransport) -> None:
     with pytest.raises(ValueError, match="docx"):
-        client.history.report(4711, "docx")
+        client.history.report(samples.SCAN_ID, "docx")
 
     assert transport.sent == []
 
@@ -284,15 +302,15 @@ def test_an_empty_or_web_page_report_is_an_error(
     transport.reply(raw=raw, content_type=content_type)
 
     with pytest.raises(UnexpectedResponseError):
-        client.history.report(4711)
+        client.history.report(samples.SCAN_ID)
 
 
 def test_a_report_download_is_retried(client: VulnRadar, transport: FakeTransport) -> None:
     transport.reply(body=samples.history_entry())
-    transport.reply(502, {"error": "bad gateway"})
+    transport.reply(502, ERROR)
     transport.reply(raw=b"{}", content_type="application/json")
 
-    assert client.history.report(4711).content == b"{}"
+    assert client.history.report(samples.SCAN_ID).content == b"{}"
     assert len(transport.sent) == 3
 
 
@@ -304,7 +322,7 @@ def test_report_headers_are_read_in_any_case(client: VulnRadar, transport: FakeT
         headers={"content-disposition": 'attachment; filename="vulnradar-example.com.csv"'},
     )
 
-    report = client.history.report(4711, ReportFormat.CSV)
+    report = client.history.report(samples.SCAN_ID, ReportFormat.CSV)
 
     assert (report.filename, report.content_type) == ("vulnradar-example.com.csv", "text/csv")
 
@@ -317,9 +335,9 @@ def test_there_is_no_report_of_a_scan_without_a_result(
     transport.reply(body=samples.history_entry(summary={}, findings=[]))
 
     with pytest.raises(NoResultError):
-        client.history.report(4711, report_format)
+        client.history.report(samples.SCAN_ID, report_format)
 
-    assert [sent.url for sent in transport.sent] == [f"{BASE_URL}/history/4711"]
+    assert [sent.url for sent in transport.sent] == [f"{BASE_URL}/history/{samples.SCAN_ID}"]
 
 
 def test_a_report_says_what_the_scan_did_not_check(
@@ -328,7 +346,7 @@ def test_a_report_says_what_the_scan_did_not_check(
     transport.reply(body=samples.history_entry(incomplete=["dns"]))
     transport.reply(raw=b"{}", content_type="application/json")
 
-    assert client.history.report(4711).incomplete == ["dns"]
+    assert client.history.report(samples.SCAN_ID).incomplete == ["dns"]
 
 
 def test_iterating_stops_on_a_server_that_ignores_the_offset(
@@ -391,14 +409,14 @@ def test_notes_are_measured_the_way_the_server_cuts_them(
     transport.reply(body={"notes": "", "isPublic": True, "teamIds": []})
 
     with pytest.raises(ValueError, match="notes"):
-        client.history.update(4711, notes="\U0001f512" * 1001)
-    client.history.update(4711, notes="\U0001f512" * 1000)
+        client.history.update(samples.SCAN_ID, notes="\U0001f512" * 1001)
+    client.history.update(samples.SCAN_ID, notes="\U0001f512" * 1000)
 
     assert len(transport.sent) == 1
 
 
 def test_deleting_everything_is_sent_once(client: VulnRadar, transport: FakeTransport) -> None:
-    transport.reply(502, {"error": "bad gateway"})
+    transport.reply(502, ERROR)
 
     with pytest.raises(ServerError):
         client.history.delete_all(confirm=True)
@@ -413,4 +431,30 @@ def test_a_delete_reply_must_say_yes_or_no(
     transport.reply(body={"success": success})
 
     with pytest.raises(UnexpectedResponseError):
-        client.history.delete(4711)
+        client.history.delete(samples.SCAN_ID)
+
+
+@pytest.mark.parametrize(
+    "scan_id", [4711, "4711", "ABCDEF0123456789ABCDEF0123456789", "../keys", ""]
+)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda sdk, scan_id: sdk.history.get(scan_id),
+        lambda sdk, scan_id: sdk.history.update(scan_id, public=True),
+        lambda sdk, scan_id: sdk.history.delete(scan_id),
+        lambda sdk, scan_id: sdk.history.report(scan_id),
+        lambda sdk, scan_id: sdk.history.summary(scan_id),
+    ],
+    ids=["get", "update", "delete", "report", "summary"],
+)
+def test_a_scan_id_that_is_not_a_hex_id_is_refused_before_anything_is_sent(
+    client: VulnRadar,
+    transport: FakeTransport,
+    call: Callable[[VulnRadar, Any], object],
+    scan_id: object,
+) -> None:
+    with pytest.raises(ValueError, match="scan id"):
+        call(client, scan_id)
+
+    assert transport.sent == []

@@ -2,19 +2,14 @@
 
 from __future__ import annotations
 
-import pytest
-
 from tests import samples
 from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
 from vulnradar import Severity, VulnRadar
 
 
-@pytest.mark.parametrize("version", ["3.9.2", "4.0.0"])
-def test_the_account_behind_the_key(
-    client: VulnRadar, transport: FakeTransport, version: str
-) -> None:
-    transport.reply(body=samples.account(version))
+def test_the_account_behind_the_key(client: VulnRadar, transport: FakeTransport) -> None:
+    transport.reply(body=samples.account())
 
     account = client.me()
 
@@ -25,9 +20,34 @@ def test_the_account_behind_the_key(
         "pro_supporter",
     )
     assert (account.scans_private_by_default, account.bulk_scan_urls) == (True, 25)
-    expected = ["scan:read", "scan:write"] if version == "4.0.0" else None
-    assert account.scopes == expected
-    assert (account.quota is None) == (version == "3.9.2")
+    assert account.scopes == ["scan:read", "scan:write"]
+    assert account.quota == samples.quota()
+
+
+def test_no_bulk_limit_and_unlimited_quota_stay_as_null(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    unlimited = {"limit": None, "used": 9, "remaining": None, "resetsAt": None}
+    body = samples.account() | {
+        "bulkScanUrls": None,
+        "quota": {"scans": unlimited, "requests": None},
+    }
+    transport.reply(body=body)
+
+    account = client.me()
+
+    assert account.bulk_scan_urls is None
+    assert account.quota == {"scans": unlimited, "requests": None}
+
+
+def test_an_account_reply_without_a_quota_has_none(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    body = samples.account()
+    del body["quota"]
+    transport.reply(body=body)
+
+    assert client.me().quota is None
 
 
 def test_printing_the_account_shows_no_email(client: VulnRadar, transport: FakeTransport) -> None:
@@ -41,7 +61,8 @@ def test_plan_limits_are_returned_as_sent(client: VulnRadar, transport: FakeTran
     transport.reply(body=limits)
 
     assert client.metadata.plan_limits() == limits
-    assert transport.sent[0].url == f"{BASE_URL}/billing/plan-limits"
+    # Version 4 has no public address for it, so it is read from version 3.
+    assert transport.sent[0].url == "https://api.example.test/api/v3/billing/plan-limits"
 
 
 def test_finding_types(client: VulnRadar, transport: FakeTransport) -> None:
@@ -78,8 +99,8 @@ def test_version_without_a_known_latest_release(
 ) -> None:
     transport.reply(
         body={
-            "current": "3.9.2",
-            "engine": "3.3.2",
+            "current": "4.0.0",
+            "engine": "4.0.0",
             "latest": None,
             "status": "unknown",
             "release_url": "https://example.com/release",
@@ -92,8 +113,8 @@ def test_version_without_a_known_latest_release(
     assert info.release_url == "https://example.com/release"
 
 
-def test_newer_servers_list_their_api_versions(client: VulnRadar, transport: FakeTransport) -> None:
-    api = {"current": "v3", "supported": ["v3"], "deprecated": {}}
+def test_the_server_lists_its_api_versions(client: VulnRadar, transport: FakeTransport) -> None:
+    api = {"current": "v4", "supported": ["v3", "v4"], "deprecated": {"v3": "2027-06-30"}}
     transport.reply(body={"current": "4.0.0", "api": api})
 
     assert client.version().api == api
@@ -102,7 +123,7 @@ def test_newer_servers_list_their_api_versions(client: VulnRadar, transport: Fak
 def test_a_key_without_listed_scopes_is_not_shown_as_having_none(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(body=samples.account("4.0.0") | {"key": {"id": 3, "scopes": None}})
+    transport.reply(body=samples.account() | {"key": {"id": 3, "scopes": None}})
 
     assert client.me().scopes is None
 

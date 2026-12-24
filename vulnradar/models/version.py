@@ -11,15 +11,16 @@ class VersionInfo:
     """The server's version."""
 
     current: str
+    """Only the major version, such as ``4``, from servers on 4.0."""
     latest: str | None
-    """None when the server could not find out."""
+    """None when the server does not say."""
     engine: str | None
     status: str
     """``up-to-date``, ``behind``, ``ahead`` or ``unknown``."""
     message: str | None
     release_url: str | None
     api: dict[str, Any] | None
-    """The API versions the server offers. None from servers before 4.0."""
+    """The API versions the server offers. None if it does not say."""
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod

@@ -6,7 +6,7 @@ from ..constants import SLOW_REQUEST_TIMEOUT
 from ..http import HTTPClient
 from ..models.crawl import DiscoveryResult
 from ..replies import read_reply, require
-from ..utils.scan_id import scan_id_segment
+from ..utils.scan_id import request_id_segment
 from ..utils.url_validation import with_scheme
 
 
@@ -50,12 +50,12 @@ class DiscoveryService:
         if force_refresh:
             payload["forceRefresh"] = True
         if request_id is not None:
-            payload["requestId"] = scan_id_segment(request_id, "request id")
+            payload["requestId"] = request_id_segment(request_id)
         reply = self._http.post("/scan/discover", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(require("subdomains", list), reply)
 
     def subdomain_progress(self, request_id: str) -> dict[str, Any]:
         """How far a subdomain search is. An unknown id reads as ``queued``."""
-        segment = scan_id_segment(request_id, "request id")
+        segment = request_id_segment(request_id)
         reply = self._http.get(f"/scan/discover/progress/{segment}")
         return read_reply(require("stage", str), reply)

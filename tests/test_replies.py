@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from tests import samples
 from tests.fake import FakeTransport
 from vulnradar import CrawlResult, UnexpectedResponseError, VulnRadar
 from vulnradar.replies import read_reply
@@ -18,16 +19,16 @@ CALLS: dict[str, Call] = {
     "crawl": lambda sdk: sdk.scan_crawl("https://example.com"),
     "discover": lambda sdk: sdk.discover_urls("https://example.com"),
     "history list": lambda sdk: sdk.history.list(),
-    "history get": lambda sdk: sdk.history.get(1),
-    "history delete": lambda sdk: sdk.history.delete(1),
+    "history get": lambda sdk: sdk.history.get(samples.SCAN_ID),
+    "history delete": lambda sdk: sdk.history.delete(samples.SCAN_ID),
     "finding types": lambda sdk: sdk.metadata.finding_types(),
     "version": lambda sdk: sdk.version(),
     "me": lambda sdk: sdk.me(),
-    "history update": lambda sdk: sdk.history.update(1, public=True),
+    "history update": lambda sdk: sdk.history.update(samples.SCAN_ID, public=True),
     "delete all": lambda sdk: sdk.history.delete_all(confirm=True),
     "start": lambda sdk: sdk.scans.start("https://example.com"),
-    "status": lambda sdk: sdk.scans.status(1),
-    "cancel": lambda sdk: sdk.scans.cancel(1),
+    "status": lambda sdk: sdk.scans.status(samples.SCAN_ID),
+    "cancel": lambda sdk: sdk.scans.cancel(samples.SCAN_ID),
 }
 
 
@@ -57,15 +58,15 @@ def test_an_unfinished_scan_is_not_a_clean_one(
     transport.reply(body=body)
 
     with pytest.raises(UnexpectedResponseError):
-        client.history.get(1)
+        client.history.get(samples.SCAN_ID)
 
 
 def test_a_finished_scan_without_findings_is_still_a_result(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(body={"url": "https://example.com", "findings": [], "summary": {"total": 0}})
+    transport.reply(body=samples.history_entry(findings=[], summary=samples.summary()))
 
-    assert client.history.get(1).summary.total == 0
+    assert client.history.get(samples.SCAN_ID).summary.total == 0
 
 
 @pytest.mark.parametrize(
@@ -95,12 +96,12 @@ def test_an_impossible_number_raises_an_sdk_error(
         client.history.list()
 
 
-def test_an_impossible_history_id_is_read_as_missing(
+def test_an_impossible_duration_is_read_as_missing(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
-    transport.reply(raw=b'{"findings": [], "summary": {"total": 0}, "scanHistoryId": 1e999}')
+    transport.reply(raw=b'{"findings": [], "summary": {"total": 0}, "duration": 1e999}')
 
-    assert client.history.get(1).scan_history_id is None
+    assert client.history.get(samples.SCAN_ID).duration_ms is None
 
 
 @pytest.mark.parametrize(

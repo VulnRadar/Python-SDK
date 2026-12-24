@@ -26,5 +26,10 @@ class MetadataService:
         return read_reply(FindingTypesResult.from_dict, data)
 
     def plan_limits(self) -> dict[str, Any]:
-        """Every plan's limits, as the server publishes them. No key is needed."""
-        return self._http.get("/billing/plan-limits")
+        """Every plan's limits, as the server publishes them. No key is needed.
+
+        Version 4 of the API has no address for this, so it is read from version 3,
+        which stops answering when that version is sunset (about June 2027).
+        """
+        # TODO: read this from API v4 once it has a public address for the plan limits.
+        return self._http.get_v3("/billing/plan-limits")

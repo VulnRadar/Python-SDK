@@ -13,16 +13,15 @@ from .scan_result import ScanResult
 class ScanJob:
     """A scan the server has started."""
 
-    id: int
-    public_id: str | None
-    """The text id newer servers also give a scan."""
+    id: str
+    """The scan's id, for status(), wait() and cancel()."""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ScanJob:
-        scan_id = data["scanId"]
-        if type(scan_id) is not int:
-            raise TypeError("scanId")
-        return cls(id=scan_id, public_id=text(data.get("publicId")))
+        scan_id = text(data["id"])
+        if not scan_id:
+            raise TypeError("id")
+        return cls(id=scan_id)
 
 
 @dataclass
@@ -64,7 +63,7 @@ class ScanStatus:
             elapsed_ms=integer(data.get("elapsedMs")) or 0,
             partial_findings=objects(data.get("partialFindings")),
             result=parse_result(data["result"]) if completed else None,
-            error=text(data.get("errorMessage")) or text(data.get("error")),
+            error=text(data.get("errorMessage")),
             failure_kind=text(data.get("failureKind")),
             raw=data,
         )

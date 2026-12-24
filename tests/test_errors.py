@@ -8,6 +8,7 @@ from email.utils import format_datetime
 import pytest
 import requests
 
+from tests import samples
 from tests.fake import FakeTransport
 from vulnradar import (
     AuthenticationError,
@@ -48,7 +49,7 @@ def test_status_codes_map_to_exceptions(
     transport.reply(status, {"error": "the server said no"})
 
     with pytest.raises(error) as caught:
-        client.history.delete(1)
+        client.history.delete(samples.SCAN_ID)
 
     assert type(caught.value) is error
     assert caught.value.status_code == status
@@ -72,7 +73,7 @@ def test_the_code_request_id_and_body_are_kept(client: VulnRadar, transport: Fak
     assert caught.value.body["extra"] == 5
 
 
-def test_the_older_status_code_field_and_header_id_are_read(
+def test_the_header_id_is_read_but_the_older_status_code_field_is_not(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
     transport.reply(
@@ -84,7 +85,7 @@ def test_the_older_status_code_field_and_header_id_are_read(
     with pytest.raises(ForbiddenError) as caught:
         client.history.list()
 
-    assert (caught.value.code, caught.value.request_id) == ("BLOCKED", "req-2")
+    assert (caught.value.code, caught.value.request_id) == (None, "req-2")
 
 
 @pytest.mark.parametrize(
@@ -123,7 +124,7 @@ def test_client_errors_are_not_retried(client: VulnRadar, transport: FakeTranspo
     transport.reply(404, {"error": "Scan not found"})
 
     with pytest.raises(NotFoundError):
-        client.history.get(1)
+        client.history.get(samples.SCAN_ID)
 
     assert len(transport.sent) == 1
 
@@ -132,7 +133,7 @@ def test_a_read_is_retried_after_a_server_error(
     client: VulnRadar, transport: FakeTransport
 ) -> None:
     transport.reply(502, {"error": "bad gateway"})
-    transport.reply(200, {"scans": []})
+    transport.reply(200, samples.history_page())
 
     assert client.history.list().scans == []
     assert len(transport.sent) == 2
@@ -164,18 +165,19 @@ LIMIT_HEADERS = {
 @pytest.mark.parametrize(
     ("body", "headers", "kind"),
     [
-        # 3.9.2 sends no code; only the key's own budget comes with Retry-After.
+        # A reply without a code (its body was dropped, say) is guessed from the figures;
+        # only the key's own budget comes with Retry-After.
         ({"error": "x"}, {**LIMIT_HEADERS, "Retry-After": "3600"}, RateLimitKind.API_QUOTA),
         ({"error": "x"}, LIMIT_HEADERS, RateLimitKind.DAILY_SCANS),
-        ({"error": "x", "statusCode": "DAILY_LIMIT"}, {}, RateLimitKind.DAILY_SCANS),
+        ({"error": "x", "code": "DAILY_LIMIT"}, {}, RateLimitKind.DAILY_SCANS),
         (
-            {"error": "x", "statusCode": "CONCURRENT_SCAN_LIMIT"},
+            {"error": "x", "code": "CONCURRENT_SCAN_LIMIT"},
             {},
             RateLimitKind.CONCURRENT_SCANS,
         ),
-        ({"error": "x", "statusCode": "TARGET_RATE_LIMIT"}, {}, RateLimitKind.TARGET),
+        ({"error": "x", "code": "TARGET_RATE_LIMIT"}, {}, RateLimitKind.TARGET),
         ({"error": "x"}, {}, RateLimitKind.OTHER),
-        # 4.0.0 names each one.
+        # Any reply with a code is told apart by it alone.
         ({"error": "x", "code": "API_QUOTA_EXCEEDED"}, {}, RateLimitKind.API_QUOTA),
         ({"error": "x", "code": "BULK_RATE_LIMIT"}, {}, RateLimitKind.BULK),
         ({"error": "x", "code": "RATE_LIMITED"}, {"Retry-After": "9"}, RateLimitKind.OTHER),
@@ -220,10 +222,14 @@ def test_rate_limit_details_fall_back_to_the_body(
         429,
         {
             "error": "Rate limit exceeded",
-            "limit": 100,
-            "used": 100,
-            "remaining": 0,
-            "resets_at": "2026-11-29T00:00:00Z",
+            "code": "DAILY_LIMIT",
+            "requestId": "req-3",
+            "details": {
+                "limit": 100,
+                "used": 100,
+                "remaining": 0,
+                "resetsAt": "2026-11-29T00:00:00Z",
+            },
         },
     )
 
@@ -232,6 +238,26 @@ def test_rate_limit_details_fall_back_to_the_body(
 
     assert (caught.value.limit, caught.value.used) == (100, 100)
     assert caught.value.resets_at == datetime(2026, 11, 29, tzinfo=UTC)
+    assert caught.value.request_id == "req-3"
+
+
+def test_a_null_limit_in_the_details_means_unlimited(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(
+        429,
+        {
+            "error": "Too many requests",
+            "code": "RATE_LIMITED",
+            "details": {"limit": None, "used": 12, "remaining": None, "resetsAt": None},
+        },
+    )
+
+    with pytest.raises(RateLimitError) as caught:
+        client.history.list()
+
+    assert (caught.value.limit, caught.value.used, caught.value.remaining) == (None, 12, None)
+    assert caught.value.resets_at is None
 
 
 def test_retry_after_alone_is_enough(client: VulnRadar, transport: FakeTransport) -> None:
@@ -272,7 +298,7 @@ def test_unreadable_limit_values_do_not_hide_the_error(
 ) -> None:
     transport.reply(
         429,
-        {"error": "slow down", "used": "many"},
+        {"error": "slow down", "details": {"used": "many"}},
         headers={
             "X-RateLimit-Limit": "unlimited",
             "X-RateLimit-Remaining": "3",

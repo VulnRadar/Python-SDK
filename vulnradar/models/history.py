@@ -19,7 +19,7 @@ class HistoryScan:
     """
 
     id: str
-    """The text id. history.get() takes it; scans.status() needs 4.0 or later."""
+    """The scan's id, for history.get() and scans.status()."""
     url: str
     status: str
     summary: Summary | None
@@ -29,7 +29,11 @@ class HistoryScan:
     source: str | None
     tags: list[str]
     incomplete: bool | None
-    """Whether part of the scan is missing. None if the server does not say."""
+    """Whether part of the scan is missing. None if the server does not say.
+
+    True for one page of a crawl, which had no host checks. For a crawl, False does
+    not count pages that could not be read: history.get() does.
+    """
     error: str | None
     """Why the scan failed, from servers that say."""
     raw: dict[str, Any] = field(repr=False)
@@ -37,26 +41,27 @@ class HistoryScan:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryScan:
         scan_id = data["id"]
-        if type(scan_id) not in (str, int):
+        if type(scan_id) is not str:
             raise TypeError("id")
         status = text(data.get("status")) or ""
         summary = data.get("summary")
         has_result = (
             status in ("", "completed") and isinstance(summary, dict) and "total" in summary
         )
-        incomplete = data.get("incomplete")
+        # A page of a crawl had only page checks; the crawl has a row of its own.
+        incomplete = data.get("crawlPage") is True or data.get("incomplete")
         return cls(
-            id=str(scan_id),
+            id=scan_id,
             url=text(data.get("url")) or "",
             status=status,
             summary=Summary.from_dict(data["summary"]) if has_result else None,
-            findings_count=integer(data.get("findings_count")) if has_result else None,
+            findings_count=integer(data.get("findingsCount")) if has_result else None,
             duration_ms=integer(data.get("duration")),
-            scanned_at=timestamp(data.get("scanned_at")),
+            scanned_at=timestamp(data.get("scannedAt")),
             source=text(data.get("source")),
             tags=tags(data.get("tags")),
             incomplete=incomplete if isinstance(incomplete, bool) else None,
-            error=text(data.get("error_message")),
+            error=text(data.get("errorMessage")),
             raw=data,
         )
 

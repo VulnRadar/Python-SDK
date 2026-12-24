@@ -1,4 +1,4 @@
-BASE_URL: str = "https://vulnradar.dev/api/v3"
+BASE_URL: str = "https://vulnradar.dev/api/v4"
 
 # The same names the vulnradar command line tool reads.
 API_KEY_ENV: str = "VULNRADAR_TOKEN"
@@ -34,6 +34,9 @@ ACTIVE_PROBES: tuple[str, ...] = (
     "cors",
     "http-methods",
     "x-forwarded-host",
+    # These two write no finding, only answers for the server's API report.
+    "api-methods",
+    "graphql-depth",
 )
 
 # For the calls the server answers only when the work is done, which can take minutes.

@@ -10,16 +10,14 @@ from tests import samples
 from vulnradar import CrawlResult, DeleteScanResult, Finding, ScanResult, Severity
 
 
-@pytest.mark.parametrize("version", ["3.9.2", "4.0.0"])
-def test_a_finished_scan_is_parsed(version: str) -> None:
-    result = ScanResult.from_dict(samples.result(version))
+def test_a_finished_scan_is_parsed() -> None:
+    result = ScanResult.from_dict(samples.result())
 
     assert result.url == "https://example.com"
     assert result.scanned_at == datetime(2026, 11, 28, 12, tzinfo=UTC)
     assert result.duration_ms == 8450
     assert (result.summary.total, result.summary.high, result.summary.critical) == (1, 1, 0)
-    assert result.scan_history_id == 4711
-    assert result.public_id == "0123456789abcdef0123456789abcdef"
+    assert result.id == samples.SCAN_ID
     assert result.tags == ["nginx"]
     assert result.response_headers == {"server": "nginx"}
     assert result.incomplete == []
@@ -80,14 +78,21 @@ def test_an_unfamiliar_incomplete_marker_is_not_dropped() -> None:
 def test_missing_details_stay_missing() -> None:
     result = ScanResult.from_dict({"findings": [], "summary": samples.summary()})
 
-    assert (result.scanned_at, result.duration_ms, result.scan_history_id) == (None, None, None)
-    assert (result.public_id, result.url, result.tags, result.notes) == (None, "", [], None)
+    assert (result.scanned_at, result.duration_ms, result.id) == (None, None, None)
+    assert (result.url, result.tags, result.notes) == ("", [], None)
 
 
 def test_a_history_entry_names_the_scan_by_its_id() -> None:
-    result = ScanResult.from_dict({"id": 99, "findings": [], "summary": samples.summary()})
+    entry = samples.history_entry(id="a" * 32)
 
-    assert result.scan_history_id == 99
+    assert ScanResult.from_dict(entry).id == "a" * 32
+
+
+@pytest.mark.parametrize("value", [99, True])
+def test_an_id_that_is_not_text_is_not_kept(value: object) -> None:
+    body = {"id": value, "findings": [], "summary": samples.summary()}
+
+    assert ScanResult.from_dict(body).id is None
 
 
 def test_a_crawl_result_is_a_scan_result_with_pages() -> None:
@@ -95,7 +100,7 @@ def test_a_crawl_result_is_a_scan_result_with_pages() -> None:
 
     assert isinstance(result, ScanResult)
     assert len(result.pages) == 1
-    assert result.pages_unreachable == []
+    assert result.pages_unreachable == [{"url": "https://example.com/gone", "reason": "404"}]
 
 
 def test_a_delete_without_a_message_gets_one() -> None:
@@ -130,11 +135,14 @@ def test_a_crawl_that_left_pages_out_is_incomplete(counts: dict[str, object]) ->
 
 
 def test_a_crawl_of_every_page_is_complete() -> None:
-    assert crawled(pagesDiscovered=1, pagesScanned=1, pagesSkipped=0).incomplete == []
+    assert (
+        crawled(pagesDiscovered=1, pagesScanned=1, pagesSkipped=0, pagesUnreachable=[]).incomplete
+        == []
+    )
 
 
 def test_the_servers_own_crawl_marker_is_enough() -> None:
-    body = samples.crawl("4.0.0")["result"] | {"incomplete": ["crawl-quota-limit"]}
+    body = samples.crawl()["result"] | {"incomplete": ["crawl-quota-limit"]}
 
     assert CrawlResult.from_dict(body).incomplete == ["crawl-quota-limit"]
 

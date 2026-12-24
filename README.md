@@ -2,7 +2,9 @@
 
 The Python library for the [VulnRadar](https://vulnradar.dev) security scanning API: scan addresses and
 crawl sites, read your scan history, download reports and check webhooks, with typed
-results and errors. It uses version 3 of the API (`/api/v3`).
+results and errors. It uses version 4 of the API (`/api/v4`), so it needs a VulnRadar
+server on 4.0 or later. If you host your own server on 3.9, install the previous release
+with `pip install "vulnradar<4"`.
 
 > Releases before version 3 (0.1.0, 2.0.0b1 and 2.0.0b2) call API versions that no
 > longer exist and do not work. Version 0.1.0 also prints API responses
@@ -18,11 +20,11 @@ using VulnRadar, under its [Terms of Service](https://vulnradar.dev/legal/terms)
 ## What this library sends
 
 It talks only to the server of the API address you configure,
-`https://vulnradar.dev/api/v3` unless you change it (`client.version()` reads
+`https://vulnradar.dev/api/v4` unless you change it (`client.version()` reads
 `/api/version` on the same server). It sends your API key, what you pass to a call (such as the target and any
 login details), and two headers naming the library: a `User-Agent` with the library and
-Python versions, and `x-vulnradar-client` with the library version, which servers from
-4.0 record against the key. It has no analytics or other telemetry.
+Python versions, and `x-vulnradar-client` with the library version, which the server
+records against the key. It has no analytics or other telemetry.
 
 ---
 
@@ -77,13 +79,13 @@ client = VulnRadar(api_key="your-api-key")
 ```python
 client = VulnRadar(
     api_key="your-api-key",
-    base_url="https://vulnradar.dev/api/v3",  # or set VULNRADAR_API_BASE
+    base_url="https://vulnradar.dev/api/v4",  # or set VULNRADAR_API_BASE
     timeout=30,  # seconds to wait for the server
     retries=2,   # extra attempts for reads
 )
 ```
 
-- `base_url` must include the API path and use `https`. Plain `http` is accepted only for
+- `base_url` must point at version 4 of the API and use `https`. Plain `http` is accepted only for
   this computer (`localhost`, `127.0.0.1` or `::1`) and never goes through a proxy.
 - Only reads are retried, after a network failure or a 5xx reply. A request that starts or
   deletes something is sent once. A `Retry-After` of up to 30 seconds is honoured; a longer
@@ -114,7 +116,7 @@ result = client.scan(
     timeout=120,
 )
 
-print(result.url, result.scanned_at, result.duration_ms, result.scan_history_id)
+print(result.id, result.url, result.scanned_at, result.duration_ms)
 
 for finding in result.findings:
     print(finding.severity, finding.title)
@@ -129,16 +131,15 @@ if result.incomplete:
 A scan without findings is not necessarily clean: check `result.incomplete`, which lists
 what was not checked. `page-checks` means some checks failed to run, and
 `crawl-pages-not-scanned` means a crawl left pages out, for example when your quota ran
-out. Servers before 4.0 report failed checks for single scans only, not for the pages of a
-crawl. Findings your account marked as false positives are included, with
+out. `host-checks` marks one page of a crawl, read from the history: its DNS, TLS and
+other host checks are in the result of the crawl. Findings your account marked as false positives are included, with
 `finding.suppressed` set.
 
 Scanner names are checked before anything is sent, because some servers accept a misspelt
 one and then check nothing. The other options are `capture_screenshot`, `port_scan` (needs
 a verified domain) and `team_ids`.
 
-A target may be written without a scheme (`example.com`). Servers before 4.0 scan only
-`http` and `https`.
+A target may be written without a scheme (`example.com`).
 
 ### Without waiting
 
@@ -160,14 +161,13 @@ can wait for it again. Errors raised while waiting carry the scan's id in `scan_
 
 | Field | Type | Description |
 |---|---|---|
+| `id` | `str \| None` | The scan's id, 32 characters of text; `None` for a scan that was not saved |
 | `url` | `str` | Scanned address |
 | `findings` | `list[Finding]` | Security findings |
 | `summary` | `Summary` | Finding counts by severity |
 | `incomplete` | `list[str]` | What was not checked |
 | `scanned_at` | `datetime \| None` | When the scan ran |
 | `duration_ms` | `int \| None` | How long it took, in milliseconds |
-| `scan_history_id` | `int \| None` | Id in your scan history |
-| `public_id` | `str \| None` | Text id of the scan |
 | `response_headers` | `dict[str, str]` | HTTP headers from the target |
 | `tags` | `list[str]` | Tags on the scan |
 | `notes` | `str \| None` | Your notes |
@@ -205,6 +205,10 @@ result = client.scan_crawl(
 )
 ```
 
+Every page needs the scheme, host and port of the site, or `InvalidURLError` is raised
+before anything is sent. The server leaves out a page that its access rules block and
+does not say so, so compare `result.pages` and `result.pages_unreachable` with your list.
+
 ---
 
 ## Discover URLs
@@ -224,10 +228,10 @@ for url in discovery.urls:
 ## More Scanning
 
 ```python
-# Queue many addresses. Wait for each with client.scans.wait(entry["scanId"]).
+# Queue many addresses. Wait for each with client.scans.wait(entry["id"]).
 queued = client.scans.bulk(["https://example.com", "https://example.org"])
 for entry in queued["results"]:
-    print(entry["url"], entry.get("scanId") or entry.get("error"))
+    print(entry["url"], entry.get("id") or entry.get("error"))
 
 # Scan while signed in. This returns when the scan is done.
 result = client.scans.authenticated(
@@ -248,18 +252,18 @@ with `headerValue`, or `cookie` with `cookies` as a list of `name` and `value`. 
 session was lost, `result.incomplete` includes `authenticated-session`.
 
 `bulk()`, `subdomains()` and `reputation()` return the server's reply as a dictionary.
-A reputation that is not `known` does not mean a host is safe. Servers before 4.0 do not
-say in a signed-in or demo scan's reply when some checks failed to run.
+A reputation that is not `known` does not mean a host is safe.
 
 With the server's AI turned on, you can review findings and summarise a scan:
 
 ```python
-reviewed = client.scans.verify(123)
-text = client.history.summary(123)
+reviewed = client.scans.verify(result.id)
+text = client.history.summary(result.id)
 ```
 
-A reviewed finding has `raw["aiVerdict"]`. If none got a verdict, the call raises
-`UnexpectedResponseError` instead of returning findings that look approved.
+A reviewed finding has `raw["aiVerdict"]`. If the review gave no verdict, the call raises
+`UnexpectedResponseError` instead of returning findings that look approved. If it covered
+only some findings, the others keep the verdict of an earlier review.
 
 ---
 
@@ -305,10 +309,11 @@ for scan in page.scans:
 ```
 
 `summary` and `findings_count` are `None` for a scan that is still running or failed, so it
-never looks like a scan without findings. A finished scan can still be partial: the list
-does not say so on servers before 4.0, so check `incomplete` on `history.get()` before
-calling a scan clean. Servers before 4.0 also keep each page of a crawl as its own scan
-without that information, so a page that could not be fetched reads as clean.
+never looks like a scan without findings. A finished scan can still be partial: check
+`scan.incomplete` before calling it clean. For a crawl, check `incomplete` on
+`history.get()`, because the list does not count pages that could not be read. Each page
+of a crawl also has a row of its own, which is always `incomplete`: the host checks are in
+the crawl's row.
 
 `iterate()` goes through every page for you; each page uses one request of your key's
 quota. A scan that finishes while you iterate can be missed.
@@ -321,7 +326,8 @@ for scan in client.history.iterate(tag="nginx"):
 ### Read one scan
 
 ```python
-result = client.history.get(123)  # the numeric or the text id
+scan_id = "0123456789abcdef0123456789abcdef"  # from a result's id or the history
+result = client.history.get(scan_id)
 
 print(result.url)
 for finding in result.findings:
@@ -338,15 +344,15 @@ from pathlib import Path
 
 from vulnradar import ReportFormat
 
-report = client.history.report(123, ReportFormat.PDF)
+report = client.history.report(scan_id, ReportFormat.PDF)
 
 Path("report.pdf").write_bytes(report.content)
 if report.incomplete:
     print("Not everything was checked:", report.incomplete)
 ```
 
-A report takes two requests: the scan is read first, and one that is still running or
-failed raises `NoResultError`, because the server's report of it would list no findings.
+A report takes two requests: the scan is read first, to tell what it did not check. One
+that is still running or failed raises `NoResultError`.
 
 The formats are `JSON`, `SARIF`, `PDF`, `MARKDOWN`, `COMPLIANCE` and `CSV`.
 `include_suppressed` keeps findings marked as false positives, and `apply_triage` applies
@@ -355,9 +361,9 @@ your triage.
 ### Change or delete
 
 ```python
-client.history.update(123, notes="Checked", public=False)
+client.history.update(scan_id, notes="Checked", public=False)
 
-client.history.delete(123)
+client.history.delete(scan_id)
 client.history.delete_all(confirm=True)  # every scan, and it cannot be undone
 ```
 
@@ -373,8 +379,12 @@ account = client.me()
 print(account.plan, account.scopes, account.quota)
 ```
 
-`scopes` and `quota` are `None` on servers before 4.0. This is a cheap way to test a key.
-`client.metadata.plan_limits()` returns every plan's limits as the server publishes them.
+`scopes` is what the key may do. `quota` holds the scans and requests used and left, where
+a limit of `None` means unlimited, and is `None` if the server could not read it. This is a
+cheap way to test a key.
+`client.metadata.plan_limits()` returns every plan's limits as the server publishes them. API
+version 4 has no address for this yet, so it is read from version 3, which stops answering
+on 24 June 2027.
 
 ---
 
@@ -398,11 +408,12 @@ for ft in catalog.types:
 ```python
 info = client.version()
 
-print(info.current)
-print(info.latest)  # None if the server could not find out
-print(info.engine)
-print(info.status)
+print(info.current)  # "4"
+print(info.api)      # the API versions the server offers
 ```
+
+Servers on 4.0 tell an API key only the major version: `latest` and `engine` are `None` and
+`status` is `unknown`.
 
 ---
 
@@ -423,7 +434,7 @@ from vulnradar import (
 client = VulnRadar()
 
 try:
-    result = client.history.get(123)
+    result = client.history.get(scan_id)
 except AuthenticationError:
     print("Invalid or revoked API key.")
 except NotFoundError:
@@ -515,7 +526,7 @@ from vulnradar import RateLimitError, VulnRadar
 client = VulnRadar()
 
 
-def read_scan(scan_id: int):
+def read_scan(scan_id: str):
     try:
         return client.history.get(scan_id)
     except RateLimitError as e:
@@ -548,3 +559,5 @@ See [CONTRIBUTING.md](https://github.com/VulnRadar/Python-SDK/blob/main/CONTRIBU
 ## License
 
 MIT. See [LICENSE](https://github.com/VulnRadar/Python-SDK/blob/main/LICENSE) for details.
+
+VulnRadar, operated by WSLATL LLC (a Missouri limited liability company, doing business as VulnRadar).

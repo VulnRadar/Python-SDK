@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from typing import Any, TypedDict, Unpack
+from urllib.parse import urlsplit
 
 from ..constants import (
     ACTIVE_PROBES,
@@ -13,6 +15,7 @@ from ..constants import (
 )
 from ..enums import Scanner, ScanState
 from ..exceptions import (
+    InvalidURLError,
     NetworkError,
     RateLimitError,
     ScanFailedError,
@@ -22,7 +25,7 @@ from ..exceptions import (
     VulnRadarError,
 )
 from ..http import HTTPClient
-from ..models.fields import required_list
+from ..models.fields import integer, mapping, required_list
 from ..models.findings import Finding
 from ..models.scan_result import ScanResult
 from ..models.scan_status import ScanJob, ScanStatus
@@ -96,10 +99,14 @@ class ScanService:
             url: Where the crawl starts.
             urls: Pages to scan, on the same origin. The server finds them if None.
             scanners: Scanner names to run; see Scanner.
+
+        Raises:
+            InvalidURLError: If the target cannot be scanned, or a page is not on
+                its origin.
         """
         payload = _payload(url, scanners, options)
         if urls is not None:
-            payload["urls"] = [validate_url(page) for page in urls]
+            payload["urls"] = [_page_of(url, page) for page in urls]
         return self._start("/scan/crawl", payload)
 
     def bulk(
@@ -115,8 +122,10 @@ class ScanService:
             urls: 1 to 100 targets; your plan may allow fewer.
 
         Returns:
-            The server's reply. Each entry of ``results`` has ``success`` and either
-            ``scanId``, to pass to wait(), or ``error``.
+            The server's reply: ``submitted``, ``queued``, ``failed``, ``skipped`` and
+            a row for each address in ``results``. A queued row has ``success`` true
+            and an ``id``, to pass to wait(). A refused one has ``success`` false,
+            ``error`` and a ``code``.
         """
         if isinstance(urls, str) or not 1 <= len(urls) <= _MAX_BULK:
             raise ValueError(f"urls must be a list of 1 to {_MAX_BULK} addresses.")
@@ -160,16 +169,17 @@ class ScanService:
         reply = self._http.post("/scan/authenticated", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(ScanResult.from_dict, reply)
 
-    def verify(self, scan_id: int | str) -> list[Finding]:
+    def verify(self, scan_id: str) -> list[Finding]:
         """Have the server's AI review a stored scan's findings.
 
         A reviewed finding carries the verdict in ``raw`` (``aiVerdict``); one
-        without it was not reviewed.
+        without it was not reviewed. If the review covered only some of them, the
+        others keep the verdict of an earlier review.
 
         Raises:
-            UnexpectedResponseError: If no finding got a verdict.
+            UnexpectedResponseError: If this review gave no verdict.
         """
-        payload = {"scanHistoryId": scan_id}
+        payload = {"scanId": scan_id_segment(scan_id)}
         reply = self._http.post("/scan/verify", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(_reviewed, reply)
 
@@ -181,16 +191,13 @@ class ScanService:
         reply = self._http.post("/scan/verify-batch", payload, timeout=SLOW_REQUEST_TIMEOUT)
         return read_reply(_reviewed, reply)
 
-    def status(self, scan_id: int | str) -> ScanStatus:
-        """Ask where a scan stands. Asking does not use up any quota.
-
-        Servers before 4.0 accept only the numeric id.
-        """
+    def status(self, scan_id: str) -> ScanStatus:
+        """Ask where a scan stands. Asking does not use up any quota."""
         return self._status(scan_id)
 
     def wait(
         self,
-        scan_id: int | str,
+        scan_id: str,
         *,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -248,7 +255,7 @@ class ScanService:
                 raise ScanTimeoutError(scan_id, timeout)
             time.sleep(min(pause, remaining))
 
-    def cancel(self, scan_id: int | str) -> None:
+    def cancel(self, scan_id: str) -> None:
         """Stop a running scan.
 
         Raises:
@@ -257,7 +264,7 @@ class ScanService:
         read_reply(_confirm_cancelled, self._http.delete(_status_path(scan_id)))
 
     def _status(
-        self, scan_id: int | str, *, retries: int | None = None, timeout: float | None = None
+        self, scan_id: str, *, retries: int | None = None, timeout: float | None = None
     ) -> ScanStatus:
         reply = self._http.get(_status_path(scan_id), retries=retries, timeout=timeout)
         return read_reply(ScanStatus.from_dict, reply)
@@ -272,7 +279,7 @@ def check_positive(**settings: float) -> None:
             raise ValueError(f"{name} must be greater than zero.")
 
 
-def _status_path(scan_id: int | str) -> str:
+def _status_path(scan_id: str) -> str:
     return f"/scan/status/{scan_id_segment(scan_id)}"
 
 
@@ -286,6 +293,25 @@ def _payload(url: str, scanners: Sequence[str] | None, options: ScanOptions) -> 
         if value is not None:
             payload[_FIELD_NAMES[name]] = list(value) if isinstance(value, Sequence) else value
     return payload
+
+
+def _page_of(site: str, page: str) -> str:
+    # The server leaves out a page without a scheme or on another origin, and does
+    # not say so, which would make the crawl look complete.
+    target = with_scheme(page)
+    if _origin(target) != _origin(with_scheme(site)):
+        raise InvalidURLError(
+            page, "Every page of a crawl must have the scheme, host and port of its url."
+        )
+    return target
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    with suppress(UnicodeError):
+        host = host.encode("idna").decode()
+    return parts.scheme, host, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
 
 
 def _check_scanners(scanners: Sequence[str]) -> list[str]:
@@ -302,14 +328,17 @@ def _check_scanners(scanners: Sequence[str]) -> list[str]:
 
 
 def _confirm_cancelled(data: dict[str, Any]) -> None:
-    if data["cancelled"] is not True:
-        raise ValueError("cancelled")
+    # A cancelled scan is a failed one that says why.
+    if data["status"] != "failed" or data["failureKind"] != "cancelled":
+        raise ValueError("failureKind")
 
 
 def _reviewed(data: dict[str, Any]) -> list[Finding]:
     findings = [Finding.from_dict(item) for item in required_list(data, "findings")]
-    # A server without working AI hands the findings back untouched.
-    if findings and not any(item.raw.get("aiVerdict") for item in findings):
+    # A server without working AI hands the findings back untouched, with the
+    # verdicts of an earlier review if there was one.
+    judged_none = integer(mapping(data.get("ai")).get("verdicts")) == 0
+    if findings and (judged_none or not any(i.raw.get("aiVerdict") for i in findings)):
         raise UnexpectedResponseError(
             "The server returned no AI verdicts: its AI is not set up, failed, or had "
             "nothing it could review.",

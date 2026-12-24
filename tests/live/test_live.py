@@ -32,7 +32,7 @@ def _assert_finished(result: ScanResult) -> None:
 
 
 @pytest.fixture(scope="module")
-def finished_scan(client: VulnRadar, target_url: str, created_scan_ids: list[int]) -> ScanResult:
+def finished_scan(client: VulnRadar, target_url: str, created_scan_ids: list[str]) -> ScanResult:
     job = client.scans.start(target_url, scanners=SCANNERS, public=False)
     created_scan_ids.append(job.id)
     return client.scans.wait(job.id, timeout=360)
@@ -42,7 +42,7 @@ def test_version(client: VulnRadar) -> None:
     result = client.version()
 
     assert result.current
-    assert result.engine
+    assert result.api
 
 
 def test_the_key_has_an_account(client: VulnRadar) -> None:
@@ -62,15 +62,15 @@ def test_finding_types(client: VulnRadar) -> None:
 
 def test_a_scan_finishes_with_a_result(finished_scan: ScanResult) -> None:
     _assert_finished(finished_scan)
-    assert finished_scan.scan_history_id is not None
+    assert finished_scan.id is not None
 
 
 def test_a_finished_scan_is_in_the_history(client: VulnRadar, finished_scan: ScanResult) -> None:
-    assert finished_scan.scan_history_id is not None
+    assert finished_scan.id is not None
 
-    stored = client.history.get(finished_scan.scan_history_id)
+    stored = client.history.get(finished_scan.id)
 
-    assert stored.scan_history_id == finished_scan.scan_history_id
+    assert stored.id == finished_scan.id
     assert stored.summary.total == finished_scan.summary.total
 
 
@@ -78,14 +78,14 @@ def test_a_finished_scan_is_listed(client: VulnRadar, finished_scan: ScanResult)
     page = client.history.list(limit=20)
 
     listed = {scan.id: scan for scan in page.scans}
-    assert finished_scan.public_id in listed
-    assert listed[finished_scan.public_id].summary is not None
+    assert finished_scan.id in listed
+    assert listed[finished_scan.id].summary is not None
 
 
 def test_a_report_can_be_downloaded(client: VulnRadar, finished_scan: ScanResult) -> None:
-    assert finished_scan.scan_history_id is not None
+    assert finished_scan.id is not None
 
-    report = client.history.report(finished_scan.scan_history_id, ReportFormat.JSON)
+    report = client.history.report(finished_scan.id, ReportFormat.JSON)
 
     assert report.content.startswith(b"{")
 
@@ -97,22 +97,19 @@ def test_discover_urls(client: VulnRadar, target_url: str) -> None:
 
 
 def test_a_crawl_finishes_with_pages(
-    client: VulnRadar, target_url: str, created_scan_ids: list[int]
+    client: VulnRadar, target_url: str, created_scan_ids: list[str]
 ) -> None:
     result = client.scan_crawl(target_url, urls=[target_url], scanners=SCANNERS, public=False)
 
     assert isinstance(result, CrawlResult)
     _assert_finished(result)
     assert result.pages
-    created_scan_ids.extend(
-        page.scan_history_id for page in result.pages if page.scan_history_id is not None
-    )
-    if result.scan_history_id is not None:
-        created_scan_ids.append(result.scan_history_id)
+    if result.id is not None:
+        created_scan_ids.append(result.id)
 
 
 def test_a_cancelled_scan_ends_as_failed(
-    client: VulnRadar, target_url: str, created_scan_ids: list[int]
+    client: VulnRadar, target_url: str, created_scan_ids: list[str]
 ) -> None:
     job = client.scans.start(target_url, public=False)
     created_scan_ids.append(job.id)
@@ -124,14 +121,14 @@ def test_a_cancelled_scan_ends_as_failed(
 
 
 def test_a_deleted_scan_is_gone(
-    client: VulnRadar, target_url: str, created_scan_ids: list[int]
+    client: VulnRadar, target_url: str, created_scan_ids: list[str]
 ) -> None:
     result = client.scan(target_url, scanners=[Scanner.HEADERS], public=False)
-    assert result.scan_history_id is not None
-    created_scan_ids.append(result.scan_history_id)
+    assert result.id is not None
+    created_scan_ids.append(result.id)
 
-    assert client.history.delete(result.scan_history_id).success
+    assert client.history.delete(result.id).success
 
-    created_scan_ids.remove(result.scan_history_id)
+    created_scan_ids.remove(result.id)
     with pytest.raises(NotFoundError):
-        client.history.get(result.scan_history_id)
+        client.history.get(result.id)

@@ -18,7 +18,7 @@ _MAX_NOTES = 2000
 _MAX_IDLE_PAGES = 3  # pages in a row with nothing new
 
 
-def _scan_path(scan_id: int | str) -> str:
+def _scan_path(scan_id: str) -> str:
     return f"/history/{scan_id_segment(scan_id)}"
 
 
@@ -85,11 +85,11 @@ class HistoryService:
                 return
             offset += len(page.scans)
 
-    def get(self, scan_id: int | str) -> ScanResult:
+    def get(self, scan_id: str) -> ScanResult:
         """The full result of a past scan.
 
         Args:
-            scan_id: The numeric or the text id.
+            scan_id: The id of the scan.
 
         Returns:
             A ScanResult, or a CrawlResult for a crawl.
@@ -105,7 +105,7 @@ class HistoryService:
 
     def update(
         self,
-        scan_id: int | str,
+        scan_id: str,
         *,
         notes: str | None = None,
         public: bool | None = None,
@@ -114,7 +114,7 @@ class HistoryService:
         """Change a stored scan. Anything left as None stays as it is.
 
         Args:
-            scan_id: The numeric or the text id.
+            scan_id: The id of the scan.
             notes: Your notes, at most 2000 characters. An empty text clears them.
             public: List the result publicly or not. False also ends its share link.
             team_ids: The teams that can see it. An empty list removes them all.
@@ -134,11 +134,11 @@ class HistoryService:
         reply = self._http.patch(_scan_path(scan_id), changes)
         return read_reply(ScanSettings.from_dict, reply)
 
-    def summary(self, scan_id: int | str, *, regenerate: bool = False) -> str:
+    def summary(self, scan_id: str, *, regenerate: bool = False) -> str:
         """A short written summary of a scan by the server's AI.
 
         Args:
-            scan_id: The numeric or the text id.
+            scan_id: The id of the scan.
             regenerate: Write it again instead of returning the stored one.
         """
         reply = self._http.post(
@@ -149,7 +149,7 @@ class HistoryService:
         )
         return read_reply(require("summary", str), reply)["summary"]  # type: ignore[no-any-return]
 
-    def delete(self, scan_id: int | str) -> DeleteScanResult:
+    def delete(self, scan_id: str) -> DeleteScanResult:
         """Delete one scan. The key needs the ``scan:delete`` permission.
 
         Raises:
@@ -175,7 +175,7 @@ class HistoryService:
 
     def report(
         self,
-        scan_id: int | str,
+        scan_id: str,
         format: ReportFormat | str = ReportFormat.JSON,
         *,
         include_suppressed: bool = False,
@@ -183,12 +183,11 @@ class HistoryService:
     ) -> Report:
         """Download a report of a finished scan.
 
-        The scan is read first, using a second request of the key's quota: the
-        server also makes reports of scans that are running or failed, and those
-        list no findings.
+        The scan is read first, using a second request of the key's quota, because
+        the report itself may not say what the scan did not check.
 
         Args:
-            scan_id: The numeric or the text id.
+            scan_id: The id of the scan.
             format: A ReportFormat.
             include_suppressed: Keep findings marked as false positives.
             apply_triage: Apply your triage of the findings.

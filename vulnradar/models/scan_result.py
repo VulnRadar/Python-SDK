@@ -18,13 +18,13 @@ class ScanResult:
     ``siteGrade`` or ``dnsRecords``, is in ``raw``.
     """
 
+    id: str | None
+    """The scan's id, for history.get(). None for a scan that was not saved."""
     url: str
     findings: list[Finding]
     summary: Summary
     scanned_at: datetime | None
     duration_ms: int | None
-    scan_history_id: int | None
-    public_id: str | None
     response_headers: dict[str, str]
     notes: str | None
     incomplete: list[str]
@@ -38,14 +38,12 @@ class ScanResult:
     @classmethod
     def _fields(cls, data: dict[str, Any]) -> dict[str, Any]:
         return {
+            "id": text(data.get("id")),
             "url": text(data.get("url")) or "",
             "findings": [Finding.from_dict(item) for item in required_list(data, "findings")],
             "summary": Summary.of_finished_scan(data["summary"]),
             "scanned_at": timestamp(data.get("scannedAt")),
             "duration_ms": integer(data.get("duration")),
-            # A history entry calls the same number "id".
-            "scan_history_id": integer(data.get("scanHistoryId", data.get("id"))),
-            "public_id": text(data.get("scanPublicId")) or text(data.get("publicId")),
             "response_headers": mapping(data.get("responseHeaders")),
             "notes": text(data.get("notes")),
             "incomplete": _incomplete(data),
@@ -59,11 +57,14 @@ def _incomplete(data: dict[str, Any]) -> list[str]:
     value = data.get("incomplete")
     items = value if isinstance(value, list) else [value]
     areas = [str(item) for item in items] if value else []
-    # Servers before 4.0 count the checks that failed to run without listing them here.
+    # Checks that failed to run leave part of the scan unchecked, listed or not.
     if (integer(data.get("checksErrored")) or 0) > 0 and "page-checks" not in areas:
         areas.append("page-checks")
     # A login that failed or dropped out means signed-in pages were not all checked.
     session = mapping(data.get("authReport")).get("status")
     if session in ("lost", "failed") and "authenticated-session" not in areas:
         areas.append("authenticated-session")
+    # One page of a crawl: DNS, TLS and other host checks are only on the crawl itself.
+    if data.get("crawlPage"):
+        areas.append("host-checks")
     return areas

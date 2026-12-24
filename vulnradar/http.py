@@ -131,10 +131,19 @@ class HTTPClient:
     def get_version(self) -> dict[str, Any]:
         """Read the version endpoint, which sits beside the versioned API.
 
-        For a base address ending in '/api/v3' this is '/api/version'.
+        For a base address ending in '/api/v4' this is '/api/version'.
         """
         parent = self._config.base_url.rsplit("/", 1)[0]
         return _json(self._request("GET", parent + "/version"))
+
+    def get_v3(self, path: str) -> dict[str, Any]:
+        """Read from the version 3 API, which sits beside the configured one.
+
+        Only for what version 4 does not offer. Version 3 answers until its sunset,
+        and then with 410 Gone.
+        """
+        parent = self._config.base_url.rsplit("/", 1)[0]
+        return _json(self._request("GET", f"{parent}/v3{path}"))
 
     def post(
         self,
@@ -403,12 +412,15 @@ def _error(response: Response) -> VulnRadarError:
         error = error.get("message")
     message = _first_text(error, body.get("message"))
     message = message or f"The server answered with status {status}."
-    code = _first_text(body.get("code"), body.get("statusCode"))
+    code = _first_text(body.get("code"))
     request_id = _first_text(body.get("requestId"), response.headers.get("x-request-id"))
     retry_after = parse_retry_after(response.headers.get("Retry-After"))
 
     if status == 429:
-        rate_limit = parse_rate_limit(response.headers, body)
+        details = body.get("details")
+        rate_limit = parse_rate_limit(
+            response.headers, details if isinstance(details, dict) else {}
+        )
         return RateLimitError(
             message,
             rate_limit,

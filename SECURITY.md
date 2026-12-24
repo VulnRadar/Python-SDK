@@ -4,7 +4,8 @@
 
 Email **security@vulnradar.dev**. Please do not open a public issue for a security
 problem. Include the version, what happens and how to reproduce it, and leave real
-API keys, passwords and personal data out of the report.
+API keys, passwords and personal data out of the report. Reports go to VulnRadar, which
+is operated by WSLATL LLC.
 
 Problems in the VulnRadar service itself are covered by the
 [platform's security policy](https://github.com/VulnRadar/vulnradar.dev/blob/main/SECURITY.md).
