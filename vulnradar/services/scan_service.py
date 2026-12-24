@@ -53,7 +53,7 @@ _FIELD_NAMES = {
 }
 
 _LOGIN_METHODS = ("form", "header", "cookie")
-_MAX_BULK = 100
+_MAX_BULK = 250
 _MAX_REVIEW = 50
 
 _SCANNER_NAMES = frozenset(
@@ -119,7 +119,7 @@ class ScanService:
         """Queue a scan of each address, with the default scanners.
 
         Args:
-            urls: 1 to 100 targets; your plan may allow fewer.
+            urls: 1 to 250 targets; your plan or the server may allow fewer.
 
         Returns:
             The server's reply: ``submitted``, ``queued``, ``failed``, ``skipped`` and
@@ -134,7 +134,9 @@ class ScanService:
             payload["isPublic"] = public
         if team_ids is not None:
             payload["teamIds"] = [*team_ids]
-        return read_reply(require("results", list), self._http.post("/scan/bulk", payload))
+        # The server looks up every address before it answers.
+        reply = self._http.post("/scan/bulk", payload, timeout=SLOW_REQUEST_TIMEOUT)
+        return read_reply(require("results", list), reply)
 
     def authenticated(
         self,
