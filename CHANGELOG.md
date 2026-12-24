@@ -66,8 +66,8 @@ against a live server that runs it.
 ### Known limits
 
 - `metadata.plan_limits()` still reads `/api/v3/billing/plan-limits`, because API version
-  4 has no public address for it. It stops working when the server ends API version 3,
-  about six months after 4.0 is released, and then raises an error.
+  4 has no public address for it. It stops working when vulnradar.dev ends API version 3,
+  on 24 June 2027, and then raises an error.
 - The server does not say when it leaves a named page out of a crawl because of its access
   rules. Compare `pages` and `pages_unreachable` with the pages you named.
 

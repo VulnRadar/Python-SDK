@@ -384,7 +384,7 @@ a limit of `None` means unlimited, and is `None` if the server could not read it
 cheap way to test a key.
 `client.metadata.plan_limits()` returns every plan's limits as the server publishes them. API
 version 4 has no address for this yet, so it is read from version 3, which stops answering
-about six months after 4.0 is released.
+on 24 June 2027.
 
 ---
 
