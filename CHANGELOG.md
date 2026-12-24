@@ -13,8 +13,8 @@ Moves the library to version 4 of the API (`/api/v4`), the public API of VulnRad
 It needs a VulnRadar server on 4.0 or later. A server on 3.9 keeps working with 3.0.0,
 which calls API version 3.
 
-It has been checked against the server's source code for API version 4, and not yet
-against a live server that runs it.
+It has been tested against the server's source code and against a running VulnRadar
+4.0.1, where the 12 live tests pass.
 
 ### Upgrading from 3.0.0
 
