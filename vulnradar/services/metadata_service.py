@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..exceptions import NotFoundError
 from ..http import HTTPClient
 from ..models.finding_types import FindingTypesResult
 from ..replies import read_reply
@@ -26,10 +27,22 @@ class MetadataService:
         return read_reply(FindingTypesResult.from_dict, data)
 
     def plan_limits(self) -> dict[str, Any]:
-        """Every plan's limits, as the server publishes them. No key is needed.
+        """Every plan's limits, by plan and then by name, such as ``dailyScans``.
 
-        Version 4 of the API has no address for this, so it is read from version 3,
-        which stops answering when that version is sunset (about June 2027).
+        None means unlimited, and 0 that the plan does not include it. A server
+        before 4.1 is asked twice, because only version 3 of its API has them.
         """
-        # TODO: read this from API v4 once it has a public address for the plan limits.
-        return self._http.get_v3("/billing/plan-limits")
+        try:
+            reply = self._http.get("/billing/plan-limits")
+        except NotFoundError:
+            # Version 3 has the plans at the top level.
+            reply = {"plans": self._http.get_v3("/billing/plan-limits")}
+        return read_reply(_plans, reply)
+
+
+def _plans(data: dict[str, Any]) -> dict[str, Any]:
+    # Version 3 writes unlimited as -1.
+    return {
+        plan: {name: None if limit == -1 else limit for name, limit in limits.items()}
+        for plan, limits in data["plans"].items()
+    }

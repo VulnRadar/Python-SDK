@@ -134,6 +134,18 @@ def test_a_crawl_that_left_pages_out_is_incomplete(counts: dict[str, object]) ->
     assert crawled(**counts).incomplete == ["crawl-pages-not-scanned"]
 
 
+def test_a_crawl_that_refused_a_named_page_is_incomplete() -> None:
+    refused = {
+        "url": "https://example.com/admin",
+        "reason": "This server's access rules do not allow scanning it.",
+    }
+
+    result = crawled(pagesDiscovered=2, pagesScanned=1, pagesSkipped=0, pagesUnreachable=[refused])
+
+    assert result.incomplete == ["crawl-pages-not-scanned"]
+    assert result.pages_unreachable == [refused]
+
+
 def test_a_crawl_of_every_page_is_complete() -> None:
     assert (
         crawled(pagesDiscovered=1, pagesScanned=1, pagesSkipped=0, pagesUnreachable=[]).incomplete

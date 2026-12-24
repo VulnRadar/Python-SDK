@@ -146,8 +146,9 @@ class VulnRadar:
             **options: See ScanOptions.
 
         Returns:
-            The merged result, with each page in ``pages``. The server does not say so
-            when it leaves out a named page that its access rules block.
+            The merged result, with each page in ``pages``. A named page that the server
+            left out is in ``pages_unreachable`` with the reason, except on servers
+            before 4.1, which do not say so.
         """
         check_positive(timeout=timeout)
         job = self.scans.start_crawl(url, urls, scanners, **options)
