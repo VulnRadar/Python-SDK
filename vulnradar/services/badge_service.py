@@ -11,7 +11,7 @@ from ..utils.url_validation import with_scheme
 
 
 class BadgeService:
-    """Badges that show a site's newest result. Needs a server on 4.1 or newer."""
+    """Badges that show a site's newest public scan. Needs a server on 4.1 or newer."""
 
     def __init__(self, http: HTTPClient) -> None:
         self._http = http
@@ -22,6 +22,9 @@ class BadgeService:
 
     def create(self, url: str) -> Badge:
         """Make a badge for a site, or return the one it has.
+
+        It follows public scans only. Without one its image shows no result, and after
+        a private scan it goes on showing the last public one.
 
         This and the calls below need the ``badge:write`` permission.
 
@@ -35,7 +38,7 @@ class BadgeService:
 
         Args:
             token: The badge's ``token``.
-            scope: ``user`` for only yours, ``global`` for anyone's newest public scan.
+            scope: ``user`` for only your public scans, ``global`` for anyone's.
         """
         return self._update(token, {"scope": scope})
 

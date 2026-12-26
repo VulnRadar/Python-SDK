@@ -11,7 +11,7 @@ import pytest
 from tests import samples
 from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
-from vulnradar import UnexpectedResponseError, VulnRadar
+from vulnradar import Badge, Domain, Schedule, ShareLink, UnexpectedResponseError, VulnRadar
 
 TOKEN = "ab" * 32
 SCAN = f"/history/{samples.SCAN_ID}"
@@ -20,6 +20,137 @@ SCAN = f"/history/{samples.SCAN_ID}"
 def sent(transport: FakeTransport) -> tuple[str, str]:
     request = transport.sent[-1]
     return str(request.method), str(request.url).removeprefix(BASE_URL)
+
+
+def day(number: int) -> datetime:
+    return datetime(2027, 1, number, tzinfo=UTC)
+
+
+def sent_day(number: int) -> str:
+    return f"2027-01-{number:02}T00:00:00.000Z"
+
+
+# Every value differs from the others and from what a missing field would give.
+def test_every_field_of_a_schedule_is_read() -> None:
+    data = samples.schedule(
+        id=31,
+        active=True,
+        frequency="monthly",
+        preferredHourUtc=21,
+        preferredDayOfWeek=5,
+        preferredDayOfMonth=17,
+        isPublic=True,
+        mode="deep",
+        scanners=["headers", "dns"],
+        lastRunAt=sent_day(1),
+        nextRunAt=sent_day(2),
+        lastOutcome="failed",
+        lastOutcomeReason="No answer.",
+        createdAt=sent_day(3),
+    )
+
+    assert Schedule.from_dict(data) == Schedule(
+        id=31,
+        url="https://example.com",
+        active=True,
+        frequency="monthly",
+        hour_utc=21,
+        day_of_week=5,
+        day_of_month=17,
+        is_public=True,
+        mode="deep",
+        scanners=["headers", "dns"],
+        port_scan=False,
+        capture_screenshot=False,
+        keep_latest_only=False,
+        owned=True,
+        last_run_at=day(1),
+        next_run_at=day(2),
+        last_outcome="failed",
+        last_outcome_reason="No answer.",
+        created_at=day(3),
+        raw=data,
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        ("active", "active"),
+        ("isPublic", "is_public"),
+        ("portScan", "port_scan"),
+        ("captureScreenshot", "capture_screenshot"),
+        ("keepLatestOnly", "keep_latest_only"),
+        ("owned", "owned"),
+    ],
+)
+def test_each_switch_of_a_schedule_is_its_own(key: str, name: str) -> None:
+    keys = ("active", "isPublic", "portScan", "captureScreenshot", "keepLatestOnly", "owned")
+    off: dict[str, Any] = dict.fromkeys(keys, False)
+
+    schedule = Schedule.from_dict(samples.schedule(**(off | {key: True})))
+
+    switches = {
+        "active": schedule.active,
+        "is_public": schedule.is_public,
+        "port_scan": schedule.port_scan,
+        "capture_screenshot": schedule.capture_screenshot,
+        "keep_latest_only": schedule.keep_latest_only,
+        "owned": schedule.owned,
+    }
+    assert [switch for switch, on in switches.items() if on] == [name]
+
+
+def test_every_field_of_a_domain_is_read() -> None:
+    data = samples.domain(
+        status="reverify_failed",
+        verifiedAt=sent_day(1),
+        lastCheckedAt=sent_day(2),
+        lastCheckError="Not found.",
+        createdAt=sent_day(3),
+    )
+
+    assert Domain.from_dict(data) == Domain(
+        id=7,
+        domain="example.com",
+        status="reverify_failed",
+        owned=True,
+        usable_for_scanning=False,
+        record_name="_vulnradar.example.com",
+        record_value="vulnradar-verify=abc",
+        verified_at=day(1),
+        last_checked_at=day(2),
+        last_check_error="Not found.",
+        created_at=day(3),
+        raw=data,
+    )
+
+
+def test_every_field_of_a_badge_is_read() -> None:
+    data = samples.badge(scope="global", createdAt=sent_day(1))
+
+    assert Badge.from_dict(data) == Badge(
+        token=TOKEN,
+        url="https://example.com/",
+        scope="global",
+        options=data["options"],
+        preset="custom",
+        image_url="https://example.test/badge.svg",
+        report_url="https://example.test/shared/abab",
+        created_at=day(1),
+        raw=data,
+    )
+
+
+def test_every_field_of_a_share_link_is_read() -> None:
+    data = samples.share_link(expiresAt=sent_day(1), publiclyListed=True)
+
+    assert ShareLink.from_dict(data) == ShareLink(
+        url="https://example.test/shared/abab",
+        token="abab",
+        expires_at=day(1),
+        publicly_listed=True,
+    )
 
 
 def test_badges_are_listed(client: VulnRadar, transport: FakeTransport) -> None:
@@ -150,6 +281,7 @@ def test_only_what_changes_about_a_schedule_is_sent(
         {"day_of_week": 7},
         {"day_of_month": 0},
         {"day_of_month": 29},
+        {"public": None},
         {"scanners": []},
         {"scanners": ["nonsense"]},
     ],

@@ -21,22 +21,24 @@ class ScheduleOptions(TypedDict, total=False):
     frequency: _Frequency
     """Weekly if left out. The plan limits how often a schedule may run."""
     hour_utc: int
-    """0 to 23. The current hour if left out."""
+    """0 to 23. The current hour if left out. It runs within that hour, not at its start."""
     day_of_week: int
     """For a weekly schedule, 0 to 6. 0 is Sunday."""
     day_of_month: int
     """For a monthly schedule, 1 to 28."""
     public: bool
-    """Private if left out."""
+    """Private if left out. A badge shows only public results."""
     mode: Literal["quick", "deep"]
     """``quick``, the default, scans the start page. ``deep`` crawls the site."""
     scanners: Sequence[str] | None
-    """Scanner names to run; see Scanner. None means all of them."""
+    """Scanner names to run; see Scanner. None means all the default ones."""
     port_scan: bool
-    """Needs a verified domain."""
+    """Needs a verified domain, whose web server also proves itself: see
+    ``Domain.record_value``. Without that proof the run leaves the port scan out, and
+    its result has no ``portScan`` in ``raw``."""
     capture_screenshot: bool
     keep_latest_only: bool
-    """After each run, delete the site's older scheduled results. Scans you started and
+    """After each run that works, delete the site's older scheduled results. Scans you started and
     scans with a share link stay. The key also needs the ``scan:delete`` permission."""
 
 
@@ -72,7 +74,9 @@ class ScheduleService:
         )
 
     def create(self, url: str, **options: Unpack[ScheduleOptions]) -> Schedule:
-        """Scan a site regularly. Each run counts as one of your daily scans.
+        """Scan a site regularly.
+
+        A quick run counts as one of your daily scans, a deep one as one per page.
 
         A site has one running schedule. If there is one, it is returned unchanged,
         whatever the options say: use update() to change it. This and the calls below
@@ -94,6 +98,8 @@ class ScheduleService:
         **options: Unpack[ScheduleOptions],
     ) -> Schedule:
         """Change a schedule. Anything left out stays as it is.
+
+        ``scanners=None`` is a change: it goes back to all the default ones.
 
         Args:
             schedule_id: The id of the schedule.
@@ -128,7 +134,7 @@ def _payload(options: ScheduleOptions) -> dict[str, Any]:
         if name == "scanners":
             value = None if value is None else check_scanners(value)  # type: ignore[arg-type]
         elif value is None:
-            continue
+            raise ValueError(f"{name} cannot be None. Leave it out instead.")
         # The server replaces a wrong time or frequency with its own choice.
         elif name == "frequency" and value not in get_args(_Frequency):
             raise ValueError(f"frequency must be one of {', '.join(get_args(_Frequency))}.")

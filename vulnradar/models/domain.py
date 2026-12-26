@@ -18,11 +18,16 @@ class Domain:
     owned: bool
     """False for one that a teammate shares with you."""
     usable_for_scanning: bool
-    """Whether you may run active probes and port scans on it."""
+    """Whether you may ask for active probes and port scans on it. The server scanned must
+    also prove itself, see ``record_value``."""
     record_name: str
     """The name of the TXT record to publish."""
     record_value: str | None
-    """The value of that record. None once verified, and for a teammate's domain."""
+    """The value of that record. None once verified, and for a teammate's domain.
+
+    Keep it: for active probes and port scans the web server must answer it too, at
+    ``/.well-known/vulnradar-verify/`` and the part after ``=``.
+    """
     verified_at: datetime | None
     last_checked_at: datetime | None
     last_check_error: str | None

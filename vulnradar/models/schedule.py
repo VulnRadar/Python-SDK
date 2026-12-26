@@ -25,11 +25,11 @@ class Schedule:
     mode: str
     """``quick`` scans the start page, ``deep`` crawls the site."""
     scanners: list[str] | None
-    """The scanners it runs. None means all of them."""
+    """The scanners it runs. None means all the default ones."""
     port_scan: bool
     capture_screenshot: bool
     keep_latest_only: bool
-    """Whether each run deletes the site's older scheduled results."""
+    """Whether each run that works deletes the site's older scheduled results."""
     owned: bool
     """False for one that a teammate shares with you."""
     last_run_at: datetime | None

@@ -390,25 +390,25 @@ needs the `share:write` or `tag:write` permission.
 ## Badges, Schedules and Domains
 
 These need a server on 4.1 or newer, and a key with the permission for each: `badge:read`,
-`badge:write`, `schedule:read`, `schedule:write`, `domain:read` and `domain:write`. Keys made
-before 4.1 do not have them until you turn them on. Without one, a call raises
-`ForbiddenError`.
+`badge:write`, `schedule:read`, `schedule:write`, `domain:read` and `domain:write`. No key
+has them until you turn them on. Without one, a call raises `ForbiddenError`.
 
 ```python
-# A badge follows the newest result of a site you have scanned.
+# A badge follows the newest public scan of a site you have scanned.
 badge = client.badges.create("https://example.com")
 print(badge.image_url, badge.report_url)
-client.badges.set_options(badge.token, {**(badge.options or {}), "theme": "light"})
+if badge.options:  # changing the look needs a plan with the badge builder
+    client.badges.set_options(badge.token, {**badge.options, "theme": "light"})
 client.badges.revoke(badge.token)
 
-# Scan a site every Monday at 03:00 UTC. For day_of_week, 0 is Sunday.
+# Scan a site every Monday between 03:00 and 04:00 UTC. For day_of_week, 0 is Sunday.
 schedule = client.schedules.create(
-    "https://example.com", frequency="weekly", day_of_week=1, hour_utc=3
+    "https://example.com", frequency="weekly", day_of_week=1, hour_utc=3, public=True
 )
 client.schedules.update(schedule.id, active=False)  # pause it
 client.schedules.delete(schedule.id)
 
-# Prove that a domain is yours, which port scans and active probes need.
+# Prove that a domain is yours.
 domain = client.domains.add("example.com")
 print(domain.record_name, domain.record_value)  # publish this TXT record first
 check = client.domains.verify(domain.id)
@@ -417,8 +417,16 @@ print(check.verified, check.error)
 
 `badges.list()`, `schedules.list()` and `domains.list()` return what you have. A site has one
 running schedule, so `schedules.create()` returns an existing one unchanged: use `update()` to
-change it. With `keep_latest_only=True` every run deletes the site's older scheduled results,
-and the key also needs `scan:delete`. A domain can only be removed on the website.
+change it. Schedules are private unless you pass `public=True`, and a badge never shows a
+private result: it stays on the last public one. With `keep_latest_only=True` every run that
+works deletes the site's older scheduled results, and the key also needs `scan:delete`. A
+domain can only be removed on the website.
+
+Port scans and active probes need a verified domain and one thing more: the web server
+itself must answer `record_value` at `/.well-known/vulnradar-verify/<token>`, where the token
+is the part of it after `=`. Save the value before you verify, because it is `None`
+afterwards. A scheduled port scan without that proof is left out, and the result has no
+`raw["portScan"]`.
 
 ---
 

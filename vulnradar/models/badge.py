@@ -9,14 +9,14 @@ from .fields import required, required_list, text, timestamp
 
 @dataclass
 class Badge:
-    """A badge that shows the result of a site's newest scan."""
+    """A badge that shows the result of a site's newest public scan."""
 
     token: str
     """Names the badge, for the calls that change it."""
     url: str
     """The scanned address it follows."""
     scope: str
-    """``user`` follows only your scans, ``global`` anyone's newest public scan."""
+    """``user`` follows only your own public scans, ``global`` anyone's."""
     options: dict[str, Any] | None
     """How it looks. None for the original look."""
     preset: str | None

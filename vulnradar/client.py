@@ -168,8 +168,9 @@ class VulnRadar:
 
         Returns:
             The merged result, with each page in ``pages``. A named page that the server
-            left out is in ``pages_unreachable`` with the reason, except on servers
-            before 4.1, which do not say so.
+            refused is in ``pages_unreachable`` with the reason, except on servers
+            before 4.1, which do not say so. A list longer than the server's own page
+            limit can be cut without a word.
         """
         check_positive(timeout=timeout)
         job = self.scans.start_crawl(url, urls, scanners, **options)
