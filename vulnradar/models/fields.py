@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeVar
 
 from ..enums import Severity
+
+T = TypeVar("T")
 
 
 def text(value: object) -> str | None:
@@ -66,6 +68,14 @@ def tags(value: object) -> list[str]:
         return []
     names = (item.get("tag") if isinstance(item, dict) else item for item in value)
     return [name for name in names if isinstance(name, str)]
+
+
+def required(data: dict[str, Any], key: str, kind: type[T]) -> T:
+    """A field the model cannot do without, of exactly this type."""
+    value = data[key]
+    if type(value) is not kind:
+        raise TypeError(key)
+    return value
 
 
 def required_list(data: dict[str, Any], key: str) -> list[Any]:

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tests import samples
 from tests.conftest import BASE_URL
 from tests.fake import FakeTransport
-from vulnradar import Severity, VulnRadar
+from vulnradar import RateLimitError, Severity, UnexpectedResponseError, VulnRadar
 
 
 def test_the_account_behind_the_key(client: VulnRadar, transport: FakeTransport) -> None:
@@ -56,13 +58,46 @@ def test_printing_the_account_shows_no_email(client: VulnRadar, transport: FakeT
     assert "owner@example.com" not in repr(client.me())
 
 
-def test_plan_limits_are_returned_as_sent(client: VulnRadar, transport: FakeTransport) -> None:
-    limits = {"free": {"dailyScans": 25}}
-    transport.reply(body=limits)
+def test_plan_limits_are_listed_by_plan(client: VulnRadar, transport: FakeTransport) -> None:
+    limits = {"free": {"dailyScans": 20, "teams": 0}, "business": {"dailyScans": None}}
+    transport.reply(body={"plans": limits})
 
     assert client.metadata.plan_limits() == limits
-    # Version 4 has no public address for it, so it is read from version 3.
-    assert transport.sent[0].url == "https://api.example.test/api/v3/billing/plan-limits"
+    assert [request.url for request in transport.sent] == [f"{BASE_URL}/billing/plan-limits"]
+
+
+def test_plan_limits_of_an_older_server_look_the_same(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(404, {"error": "Not here.", "code": "NOT_IN_V4", "requestId": "req-1"})
+    transport.reply(body={"free": {"dailyScans": 20, "teams": 0}, "business": {"dailyScans": -1}})
+
+    assert client.metadata.plan_limits() == {
+        "free": {"dailyScans": 20, "teams": 0},
+        "business": {"dailyScans": None},
+    }
+    assert transport.sent[1].url == "https://api.example.test/api/v3/billing/plan-limits"
+
+
+def test_only_a_missing_address_is_looked_for_in_version_3(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(429, {"error": "Slow down.", "code": "RATE_LIMITED", "requestId": "req-1"})
+
+    with pytest.raises(RateLimitError):
+        client.metadata.plan_limits()
+
+    assert len(transport.sent) == 1
+
+
+@pytest.mark.parametrize("body", [{}, {"plans": []}, {"plans": {"free": 20}}])
+def test_unreadable_plan_limits_are_an_error(
+    client: VulnRadar, transport: FakeTransport, body: dict[str, object]
+) -> None:
+    transport.reply(body=body)
+
+    with pytest.raises(UnexpectedResponseError):
+        client.metadata.plan_limits()
 
 
 def test_finding_types(client: VulnRadar, transport: FakeTransport) -> None:

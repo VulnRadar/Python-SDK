@@ -29,6 +29,22 @@ CALLS: dict[str, Call] = {
     "start": lambda sdk: sdk.scans.start("https://example.com"),
     "status": lambda sdk: sdk.scans.status(samples.SCAN_ID),
     "cancel": lambda sdk: sdk.scans.cancel(samples.SCAN_ID),
+    "badges": lambda sdk: sdk.badges.list(),
+    "badge create": lambda sdk: sdk.badges.create("example.com"),
+    "badge scope": lambda sdk: sdk.badges.set_scope("ab", "user"),
+    "badge options": lambda sdk: sdk.badges.set_options("ab", None),
+    "schedule update": lambda sdk: sdk.schedules.update(1, active=False),
+    "badge revoke": lambda sdk: sdk.badges.revoke("ab"),
+    "schedules": lambda sdk: sdk.schedules.list(),
+    "schedule create": lambda sdk: sdk.schedules.create("example.com"),
+    "schedule delete": lambda sdk: sdk.schedules.delete(1),
+    "domains": lambda sdk: sdk.domains.list(),
+    "domain add": lambda sdk: sdk.domains.add("example.com"),
+    "domain verify": lambda sdk: sdk.domains.verify(1),
+    "share": lambda sdk: sdk.history.share(samples.SCAN_ID),
+    "unshare": lambda sdk: sdk.history.unshare(samples.SCAN_ID),
+    "add tag": lambda sdk: sdk.history.add_tag(samples.SCAN_ID, "a"),
+    "remove tag": lambda sdk: sdk.history.remove_tag(samples.SCAN_ID, "a"),
 }
 
 

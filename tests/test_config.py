@@ -139,15 +139,16 @@ def test_the_version_address_stays_on_the_same_host(
     assert transport.sent[0].url == version_url
 
 
-def test_the_plan_limits_are_read_from_the_v3_api_with_the_key(transport: FakeTransport) -> None:
+def test_the_plan_limits_of_an_older_server_come_from_its_v3_api(transport: FakeTransport) -> None:
     sdk = VulnRadar(api_key="test-key", base_url=DEFAULT_URL)
     sdk._http._session.mount("https://", transport)
-    transport.reply(body={"plans": {}})
+    transport.reply(404, {"error": "Not here.", "code": "NOT_IN_V4", "requestId": "req-1"})
+    transport.reply(body={"free": {"dailyScans": 20}})
 
     sdk.metadata.plan_limits()
 
-    assert transport.sent[0].url == "https://vulnradar.dev/api/v3/billing/plan-limits"
-    assert transport.sent[0].headers["Authorization"] == "Bearer test-key"
+    assert transport.sent[1].url == "https://vulnradar.dev/api/v3/billing/plan-limits"
+    assert transport.sent[1].headers["Authorization"] == "Bearer test-key"
 
 
 @pytest.mark.parametrize(

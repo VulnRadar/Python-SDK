@@ -39,7 +39,10 @@ class CrawlResult(ScanResult):
     pages_scanned: int
     pages_skipped: int
     pages_unreachable: list[dict[str, Any]]
-    """Pages that could not be fetched, as ``url`` and ``reason``. Newer servers only."""
+    """Pages that were not read, as ``url`` and ``reason``.
+
+    From servers on 4.1 also the named pages that the server refused to scan.
+    """
 
     @classmethod
     def _fields(cls, data: dict[str, Any]) -> dict[str, Any]:

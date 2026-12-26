@@ -62,7 +62,18 @@ def test_bulk_scans_are_queued(client: VulnRadar, transport: FakeTransport) -> N
     }
 
 
-@pytest.mark.parametrize("urls", [[], "https://example.com", ["a.com"] * 101])
+def test_the_largest_bulk_request_gets_time_to_answer(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={"results": []})
+
+    client.scans.bulk(["example.com"] * 250)
+
+    assert len(transport.sent_json()["urls"]) == 250
+    assert transport.timeouts_used == [330.0]
+
+
+@pytest.mark.parametrize("urls", [[], "https://example.com", ["a.com"] * 251])
 def test_an_impossible_bulk_request_is_not_sent(
     client: VulnRadar, transport: FakeTransport, urls: Any
 ) -> None:

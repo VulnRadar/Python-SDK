@@ -21,10 +21,14 @@ from .exceptions import (
 )
 from .models import (
     Account,
+    Badge,
+    BadgeList,
     CrawlPage,
     CrawlResult,
     DeleteScanResult,
     DiscoveryResult,
+    Domain,
+    DomainCheck,
     Finding,
     FindingType,
     FindingTypesResult,
@@ -35,20 +39,28 @@ from .models import (
     ScanResult,
     ScanSettings,
     ScanStatus,
+    Schedule,
+    ShareLink,
     Summary,
     VersionInfo,
 )
+from .services.history_service import ShareOptions
 from .services.scan_service import ScanOptions
+from .services.schedule_service import ScheduleOptions
 from .webhooks import verify_webhook
 
 __all__ = [
     "Account",
     "AuthenticationError",
     "BadRequestError",
+    "Badge",
+    "BadgeList",
     "CrawlPage",
     "CrawlResult",
     "DeleteScanResult",
     "DiscoveryResult",
+    "Domain",
+    "DomainCheck",
     "Finding",
     "FindingType",
     "FindingTypesResult",
@@ -74,8 +86,12 @@ __all__ = [
     "ScanStatus",
     "ScanTimeoutError",
     "Scanner",
+    "Schedule",
+    "ScheduleOptions",
     "ServerError",
     "Severity",
+    "ShareLink",
+    "ShareOptions",
     "Summary",
     "UnexpectedResponseError",
     "UnprocessableEntityError",

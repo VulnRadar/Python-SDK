@@ -6,6 +6,7 @@ import pytest
 
 from vulnradar import (
     CrawlResult,
+    ForbiddenError,
     NotFoundError,
     ReportFormat,
     ScanFailedError,
@@ -53,6 +54,15 @@ def test_plan_limits(client: VulnRadar) -> None:
     assert client.metadata.plan_limits()
 
 
+def test_badges_schedules_and_domains_can_be_listed(client: VulnRadar) -> None:
+    try:
+        client.badges.list()
+        client.schedules.list()
+        client.domains.list()
+    except (ForbiddenError, NotFoundError) as error:
+        pytest.skip(f"The key or the server does not offer them: {error}")
+
+
 def test_finding_types(client: VulnRadar) -> None:
     catalog = client.metadata.finding_types()
 
@@ -63,6 +73,20 @@ def test_finding_types(client: VulnRadar) -> None:
 def test_a_scan_finishes_with_a_result(finished_scan: ScanResult) -> None:
     _assert_finished(finished_scan)
     assert finished_scan.id is not None
+
+
+def test_a_scan_can_be_tagged_and_shared(client: VulnRadar, finished_scan: ScanResult) -> None:
+    assert finished_scan.id is not None
+    try:
+        assert "sdk-test" in client.history.add_tag(finished_scan.id, "sdk-test")
+        assert "sdk-test" not in client.history.remove_tag(finished_scan.id, "sdk-test")
+        link = client.history.share(finished_scan.id, expires_in_days=7)
+        client.history.unshare(finished_scan.id)
+    except (ForbiddenError, NotFoundError) as error:
+        pytest.skip(f"The key or the server does not offer it: {error}")
+
+    assert link.expires_at is not None
+    assert not link.publicly_listed
 
 
 def test_a_finished_scan_is_in_the_history(client: VulnRadar, finished_scan: ScanResult) -> None:

@@ -189,3 +189,74 @@ def finding_types() -> dict[str, Any]:
     }
     other = row | {"id": "csp-missing", "title": "Missing CSP", "severity": "medium"}
     return {"success": True, "count": 2, "categories": {"headers": 2}, "data": [row, other]}
+
+
+def badge(**extra: Any) -> dict[str, Any]:
+    look = {
+        "v": 1,
+        "label": "secured",
+        "parts": ["grade", "date"],
+        "date": "short",
+        "style": "flat",
+        "size": "default",
+        "theme": "dark",
+    }
+    return {
+        "token": "ab" * 32,
+        "url": "https://example.com/",
+        "scope": "user",
+        "options": look,
+        "preset": "custom",
+        "imageUrl": "https://example.test/badge.svg",
+        "reportUrl": "https://example.test/shared/abab",
+        "createdAt": "2026-12-24T10:00:00.000Z",
+    } | extra
+
+
+def schedule(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": 12,
+        "url": "https://example.com",
+        "active": True,
+        "frequency": "weekly",
+        "preferredHourUtc": 3,
+        "preferredDayOfWeek": 0,
+        "preferredDayOfMonth": 1,
+        "isPublic": False,
+        "mode": "quick",
+        "scanners": None,
+        "portScan": False,
+        "captureScreenshot": False,
+        "keepLatestOnly": False,
+        "owned": True,
+        "lastRunAt": None,
+        "nextRunAt": "2026-12-27T03:00:00.000Z",
+        "lastOutcome": None,
+        "lastOutcomeReason": None,
+        "createdAt": "2026-12-24T10:00:00.000Z",
+    } | extra
+
+
+def domain(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": 7,
+        "domain": "example.com",
+        "status": "pending",
+        "owned": True,
+        "usableForScanning": False,
+        "verificationRecordName": "_vulnradar.example.com",
+        "verificationRecordValue": "vulnradar-verify=abc",
+        "verifiedAt": None,
+        "lastCheckedAt": None,
+        "lastCheckError": None,
+        "createdAt": "2026-12-24T10:00:00.000Z",
+    } | extra
+
+
+def share_link(**extra: Any) -> dict[str, Any]:
+    return {
+        "url": "https://example.test/shared/abab",
+        "token": "abab",
+        "expiresAt": None,
+        "publiclyListed": False,
+    } | extra

@@ -7,6 +7,39 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
+## 4.1.0
+
+Covers what VulnRadar 4.1 adds to its API. Servers on 4.0 keep working, but have none of the
+calls under Added, which raise `NotFoundError` there.
+
+It has been tested against running servers on VulnRadar 4.1.0 and 4.0.1.
+
+### Added
+
+- `client.badges` lists, makes, changes and turns off the badges of your sites.
+- `client.schedules` lists, makes, changes, pauses and deletes scans that run by themselves.
+  A wrong time or frequency raises `ValueError`, because the server would quietly use one of
+  its own choice.
+- `client.domains` lists and adds domains and checks their DNS record.
+- `history.share()` and `history.unshare()` make and end a scan's share link.
+- `history.add_tag()` and `history.remove_tag()` change a scan's tags.
+
+A key needs the permission for each of these, such as `badge:read`. No key has them until you
+turn them on, and without one the call raises `ForbiddenError`.
+
+### Changed
+
+- `metadata.plan_limits()` reads version 4 of the API, so it goes on working when version 3
+  ends on 24 June 2027. On a server before 4.1 it still reads version 3. An unlimited value
+  is now `None`, where it was -1.
+- `scans.bulk()` takes up to 250 addresses, where it stopped at 100, and waits up to 330
+  seconds for the answer. Your plan or the server may allow fewer.
+
+### Fixed
+
+- A server on 4.1 names the pages it left out of a crawl because of its access rules. They
+  are in `pages_unreachable`, and the result is marked as incomplete.
+
 ## 4.0.0
 
 Moves the library to version 4 of the API (`/api/v4`), the public API of VulnRadar 4.0.

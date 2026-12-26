@@ -206,8 +206,10 @@ result = client.scan_crawl(
 ```
 
 Every page needs the scheme, host and port of the site, or `InvalidURLError` is raised
-before anything is sent. The server leaves out a page that its access rules block and
-does not say so, so compare `result.pages` and `result.pages_unreachable` with your list.
+before anything is sent. A page that the server's access rules block is in
+`result.pages_unreachable` with the reason, and `result.incomplete` says that pages are
+missing. Servers on 4.0 leave such a page out without saying so: there, compare
+`result.pages` and `result.pages_unreachable` with your list.
 
 ---
 
@@ -369,6 +371,65 @@ client.history.delete_all(confirm=True)  # every scan, and it cannot be undone
 
 Deleting needs a key with the `scan:delete` permission, which new keys do not have.
 
+### Share and tag
+
+These need a server on 4.1 or newer.
+
+```python
+link = client.history.share(scan_id, expires_in_days=30)  # 7, 30, 90 or None for never
+print(link.url, link.expires_at)
+client.history.unshare(scan_id)
+
+tags = client.history.add_tag(scan_id, "production")
+tags = client.history.remove_tag(scan_id, "production")
+```
+
+Anyone with the link can read the scan. A new link never expires unless you say so. The key
+needs the `share:write` or `tag:write` permission.
+
+---
+
+## Badges, Schedules and Domains
+
+These need a server on 4.1 or newer, and a key with the permission for each: `badge:read`,
+`badge:write`, `schedule:read`, `schedule:write`, `domain:read` and `domain:write`. No key
+has them until you turn them on. Without one, a call raises `ForbiddenError`.
+
+```python
+# A badge follows the newest public scan of a site you have scanned.
+badge = client.badges.create("https://example.com")
+print(badge.image_url, badge.report_url)
+if badge.options:  # changing the look needs a plan with the badge builder
+    client.badges.set_options(badge.token, {**badge.options, "theme": "light"})
+client.badges.revoke(badge.token)
+
+# Scan a site every Monday between 03:00 and 04:00 UTC. For day_of_week, 0 is Sunday.
+schedule = client.schedules.create(
+    "https://example.com", frequency="weekly", day_of_week=1, hour_utc=3, public=True
+)
+client.schedules.update(schedule.id, active=False)  # pause it
+client.schedules.delete(schedule.id)
+
+# Prove that a domain is yours.
+domain = client.domains.add("example.com")
+print(domain.record_name, domain.record_value)  # publish this TXT record first
+check = client.domains.verify(domain.id)
+print(check.verified, check.error)
+```
+
+`badges.list()`, `schedules.list()` and `domains.list()` return what you have. A site has one
+running schedule, so `schedules.create()` returns an existing one unchanged: use `update()` to
+change it. Schedules are private unless you pass `public=True`, and a badge never shows a
+private result: it stays on the last public one. With `keep_latest_only=True` every run that
+works deletes the site's older scheduled results, and the key also needs `scan:delete`. A
+domain can only be removed on the website.
+
+Port scans and active probes need a verified domain and one thing more: the web server
+itself must answer `record_value` at `/.well-known/vulnradar-verify/<token>`, where the token
+is the part of it after `=`. Save the value before you verify, because it is `None`
+afterwards. A scheduled port scan without that proof is left out, and the result has no
+`raw["portScan"]`.
+
 ---
 
 ## Account
@@ -382,9 +443,9 @@ print(account.plan, account.scopes, account.quota)
 `scopes` is what the key may do. `quota` holds the scans and requests used and left, where
 a limit of `None` means unlimited, and is `None` if the server could not read it. This is a
 cheap way to test a key.
-`client.metadata.plan_limits()` returns every plan's limits as the server publishes them. API
-version 4 has no address for this yet, so it is read from version 3, which stops answering
-on 24 June 2027.
+
+`client.metadata.plan_limits()` returns every plan's limits, by plan and then by name, such as
+`limits["pro"]["dailyScans"]`. `None` means unlimited, and 0 that the plan does not include it.
 
 ---
 
