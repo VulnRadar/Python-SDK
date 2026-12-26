@@ -206,8 +206,10 @@ result = client.scan_crawl(
 ```
 
 Every page needs the scheme, host and port of the site, or `InvalidURLError` is raised
-before anything is sent. The server leaves out a page that its access rules block and
-does not say so, so compare `result.pages` and `result.pages_unreachable` with your list.
+before anything is sent. A page that the server's access rules block is in
+`result.pages_unreachable` with the reason, and `result.incomplete` says that pages are
+missing. Servers on 4.0 leave such a page out without saying so: there, compare
+`result.pages` and `result.pages_unreachable` with your list.
 
 ---
 
@@ -441,9 +443,9 @@ print(account.plan, account.scopes, account.quota)
 `scopes` is what the key may do. `quota` holds the scans and requests used and left, where
 a limit of `None` means unlimited, and is `None` if the server could not read it. This is a
 cheap way to test a key.
-`client.metadata.plan_limits()` returns every plan's limits as the server publishes them. API
-version 4 has no address for this yet, so it is read from version 3, which stops answering
-on 24 June 2027.
+
+`client.metadata.plan_limits()` returns every plan's limits, by plan and then by name, such as
+`limits["pro"]["dailyScans"]`. `None` means unlimited, and 0 that the plan does not include it.
 
 ---
 
