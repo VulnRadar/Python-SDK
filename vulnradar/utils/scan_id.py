@@ -47,8 +47,20 @@ def tag_segment(tag: str) -> str:
     Raises:
         ValueError: If it is empty or would lead to another address.
     """
-    name = tag.strip()
+    return _quoted(tag.strip(), "tag")
+
+
+def finding_id_segment(finding_id: str) -> str:
+    """Return the id of a finding that is safe to put in an address.
+
+    Raises:
+        ValueError: If it is empty or would lead to another address.
+    """
+    return _quoted(finding_id, "finding id")
+
+
+def _quoted(name: str, kind: str) -> str:
     # Dots are resolved on the way, and "tags/.." is the scan itself.
     if not name or {".", ".."} & set(name.replace("\\", "/").split("/")):
-        raise ValueError(f"Not a valid tag: {tag!r}")
+        raise ValueError(f"Not a valid {kind}: {name!r}")
     return quote(name, safe="")

@@ -7,6 +7,32 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
+## 4.2.0
+
+Covers what VulnRadar 4.2 adds to its API. Servers on 4.0 and 4.1 keep working, but have none
+of the new calls, which raise `NotFoundError` there.
+
+It has been tested against running servers on VulnRadar 4.2.2, 4.2.0 and 4.1.0.
+
+### Added
+
+- `client.webhooks` lists, makes, changes, pauses and deletes webhooks, and shows what they
+  sent. The secret of a new one is in the result of `create()` and nowhere else.
+- `history.compare()` says what changed between two scans.
+- `history.set_finding_status()` records what you did about a finding, with a note, an
+  assignee and a date.
+- `history.screenshot()` downloads the picture taken with a scan.
+- Schedules have `ai_review`, on servers from 4.2.2.
+
+A key needs the permission for some of these: `webhook:read`, `webhook:write` and
+`finding:write`. No key has them until you turn them on, and without one the call raises
+`ForbiddenError`.
+
+### Changed
+
+- A scan whose port scan was asked for but could not run has `port-scan` in `incomplete`, on
+  servers from 4.2. Such a scan looked complete before.
+
 ## 4.1.0
 
 Covers what VulnRadar 4.1 adds to its API. Servers on 4.0 keep working, but have none of the

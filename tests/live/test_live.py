@@ -63,6 +63,13 @@ def test_badges_schedules_and_domains_can_be_listed(client: VulnRadar) -> None:
         pytest.skip(f"The key or the server does not offer them: {error}")
 
 
+def test_webhooks_can_be_listed(client: VulnRadar) -> None:
+    try:
+        client.webhooks.list()
+    except (ForbiddenError, NotFoundError) as error:
+        pytest.skip(f"The key or the server does not offer them: {error}")
+
+
 def test_finding_types(client: VulnRadar) -> None:
     catalog = client.metadata.finding_types()
 

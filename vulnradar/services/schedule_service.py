@@ -34,12 +34,16 @@ class ScheduleOptions(TypedDict, total=False):
     """Scanner names to run; see Scanner. None means all the default ones."""
     port_scan: bool
     """Needs a verified domain, whose web server also proves itself: see
-    ``Domain.record_value``. Without that proof the run leaves the port scan out, and
-    its result has no ``portScan`` in ``raw``."""
+    ``Domain.record_value``. Without that proof the run leaves the port scan out. From
+    server 4.2 on, ``port-scan`` is then in the result's ``incomplete``."""
     capture_screenshot: bool
     keep_latest_only: bool
     """After each run that works, delete the site's older scheduled results. Scans you started and
     scans with a share link stay. The key also needs the ``scan:delete`` permission."""
+    ai_review: bool
+    """After each run that works, check the findings with AI and write a summary. It uses
+    your AI allowance and then your credits. The key also needs the ``scan:write``
+    permission. Servers before 4.2.2 ignore it: ``Schedule.ai_review`` is then None."""
 
 
 _FIELD_NAMES = {
@@ -53,6 +57,7 @@ _FIELD_NAMES = {
     "port_scan": "portScan",
     "capture_screenshot": "captureScreenshot",
     "keep_latest_only": "keepLatestOnly",
+    "ai_review": "aiReview",
 }
 _RANGES = {"hour_utc": (0, 23), "day_of_week": (0, 6), "day_of_month": (1, 28)}
 

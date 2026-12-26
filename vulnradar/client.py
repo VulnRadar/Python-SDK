@@ -28,6 +28,7 @@ from .services.history_service import HistoryService
 from .services.metadata_service import MetadataService
 from .services.scan_service import ScanOptions, ScanService, check_positive
 from .services.schedule_service import ScheduleService
+from .services.webhook_service import WebhookService
 from .utils.url_validation import with_scheme
 
 
@@ -83,6 +84,7 @@ class VulnRadar:
         self._badge_service = BadgeService(self._http)
         self._schedule_service = ScheduleService(self._http)
         self._domain_service = DomainService(self._http)
+        self._webhook_service = WebhookService(self._http)
 
     @property
     def scans(self) -> ScanService:
@@ -113,6 +115,11 @@ class VulnRadar:
     def domains(self) -> DomainService:
         """Add domains and verify that they are yours."""
         return self._domain_service
+
+    @property
+    def webhooks(self) -> WebhookService:
+        """Set up addresses that are told about finished scans."""
+        return self._webhook_service
 
     def scan(
         self,
@@ -169,8 +176,8 @@ class VulnRadar:
         Returns:
             The merged result, with each page in ``pages``. A named page that the server
             refused is in ``pages_unreachable`` with the reason, except on servers
-            before 4.1, which do not say so. A list longer than the server's own page
-            limit can be cut without a word.
+            before 4.1, which do not say so. A list longer than the page limit is cut,
+            and ``incomplete`` says so, except on servers before 4.1.1.
         """
         check_positive(timeout=timeout)
         job = self.scans.start_crawl(url, urls, scanners, **options)

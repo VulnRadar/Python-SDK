@@ -271,6 +271,32 @@ only some findings, the others keep the verdict of an earlier review.
 
 ## Webhooks
 
+A webhook tells an address of yours about finished scans. Managing them here needs a server
+on 4.2 or newer, and a key with the `webhook:read`, `webhook:write` and `scan:read`
+permissions. No key has the first two until you turn them on.
+
+```python
+hook = client.webhooks.create(
+    "https://example.com/hooks/vulnradar",
+    name="CI",
+    events=["scan.completed"],  # or "scan.regressed"
+    min_severity="high",  # only scans with a finding this severe or worse
+)
+save_secret(hook.id, hook.secret)  # your own function: the secret is shown only this once
+
+for attempt in client.webhooks.deliveries(hook.id):
+    print(attempt.event, attempt.http_status, attempt.attempted_at)
+
+client.webhooks.update(hook.id, active=False)  # pause it
+client.webhooks.delete(hook.id)
+```
+
+Discord, Slack and Teams addresses are recognised by themselves, and need a plan with chat
+alerts. The server never repeats a webhook's address, only its host in `url_host`. After
+several failed deliveries in a row it pauses the webhook, and `paused_by_system` is `True`.
+
+### Check a delivery
+
 Check each delivery against your webhook's secret, using the raw request body:
 
 ```python
@@ -360,6 +386,46 @@ The formats are `JSON`, `SARIF`, `PDF`, `MARKDOWN`, `COMPLIANCE` and `CSV`.
 `include_suppressed` keeps findings marked as false positives, and `apply_triage` applies
 your triage.
 
+### Compare two scans
+
+This and the two sections below it need a server on 4.2 or newer.
+
+```python
+changes = client.history.compare(scan_id)  # with the scan of the same address before it
+
+for finding in changes.added:
+    print("New:", finding.title, finding.severity)
+if changes.after.incomplete:
+    print("The newer scan is partial, so a finding in changes.removed may still be there.")
+```
+
+`compare(scan_id, other_id)` compares any two finished scans. `before` is always the older one.
+A finding is also in `removed` if the newer scan did not run the scanner that found it.
+
+### Track a finding
+
+```python
+from datetime import date
+
+client.history.set_finding_status(
+    scan_id, finding.id, "in_progress", note="Waiting for the host", due_at=date(2027, 1, 31)
+)
+client.history.set_finding_status(scan_id, finding.id, "fixed")  # keeps the note and date
+```
+
+The status is `open`, `in_progress`, `fixed`, `accepted_risk` or `wont_fix`. It holds on every
+scan of the same address, and `finding.remediation_status` shows it. `open` clears the note
+and date too. The key needs the `finding:write` permission.
+
+### Get the screenshot
+
+```python
+picture = client.history.screenshot(scan_id)  # for a scan with capture_screenshot=True
+Path("page.jpg").write_bytes(picture.content)
+```
+
+A scan without a picture raises `NotFoundError`.
+
 ### Change or delete
 
 ```python
@@ -427,8 +493,12 @@ domain can only be removed on the website.
 Port scans and active probes need a verified domain and one thing more: the web server
 itself must answer `record_value` at `/.well-known/vulnradar-verify/<token>`, where the token
 is the part of it after `=`. Save the value before you verify, because it is `None`
-afterwards. A scheduled port scan without that proof is left out, and the result has no
-`raw["portScan"]`.
+afterwards. A scheduled port scan without that proof is left out. From server 4.2 on,
+`result.incomplete` then has `port-scan`; before that, only a missing `raw["portScan"]` shows it.
+
+With `ai_review=True`, a schedule has AI check the findings of every run and write a summary.
+It uses your AI allowance and then your credits, needs `scan:write` as well, and works from
+server 4.2.2 on. Older servers ignore it: `schedule.ai_review` is then `None`.
 
 ---
 

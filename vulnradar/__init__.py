@@ -23,6 +23,8 @@ from .models import (
     Account,
     Badge,
     BadgeList,
+    ComparedFinding,
+    ComparedScan,
     CrawlPage,
     CrawlResult,
     DeleteScanResult,
@@ -30,23 +32,29 @@ from .models import (
     Domain,
     DomainCheck,
     Finding,
+    FindingTracking,
     FindingType,
     FindingTypesResult,
     HistoryList,
     HistoryScan,
     Report,
+    ScanComparison,
     ScanJob,
     ScanResult,
     ScanSettings,
     ScanStatus,
     Schedule,
+    Screenshot,
     ShareLink,
     Summary,
     VersionInfo,
+    Webhook,
+    WebhookDelivery,
 )
-from .services.history_service import ShareOptions
+from .services.history_service import FindingOptions, ShareOptions
 from .services.scan_service import ScanOptions
 from .services.schedule_service import ScheduleOptions
+from .services.webhook_service import WebhookOptions
 from .webhooks import verify_webhook
 
 __all__ = [
@@ -55,6 +63,8 @@ __all__ = [
     "BadRequestError",
     "Badge",
     "BadgeList",
+    "ComparedFinding",
+    "ComparedScan",
     "CrawlPage",
     "CrawlResult",
     "DeleteScanResult",
@@ -62,6 +72,8 @@ __all__ = [
     "Domain",
     "DomainCheck",
     "Finding",
+    "FindingOptions",
+    "FindingTracking",
     "FindingType",
     "FindingTypesResult",
     "ForbiddenError",
@@ -77,6 +89,7 @@ __all__ = [
     "Report",
     "ReportFormat",
     "RequestTimeoutError",
+    "ScanComparison",
     "ScanFailedError",
     "ScanJob",
     "ScanOptions",
@@ -88,6 +101,7 @@ __all__ = [
     "Scanner",
     "Schedule",
     "ScheduleOptions",
+    "Screenshot",
     "ServerError",
     "Severity",
     "ShareLink",
@@ -98,5 +112,8 @@ __all__ = [
     "VersionInfo",
     "VulnRadar",
     "VulnRadarError",
+    "Webhook",
+    "WebhookDelivery",
+    "WebhookOptions",
     "verify_webhook",
 ]

@@ -228,6 +228,7 @@ def schedule(**extra: Any) -> dict[str, Any]:
         "portScan": False,
         "captureScreenshot": False,
         "keepLatestOnly": False,
+        "aiReview": False,
         "owned": True,
         "lastRunAt": None,
         "nextRunAt": "2026-12-27T03:00:00.000Z",
@@ -250,6 +251,57 @@ def domain(**extra: Any) -> dict[str, Any]:
         "lastCheckedAt": None,
         "lastCheckError": None,
         "createdAt": "2026-12-24T10:00:00.000Z",
+    } | extra
+
+
+def webhook(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": 5,
+        "name": "Default",
+        "type": "generic",
+        "urlHost": "hooks.example.com",
+        "active": True,
+        "events": ["scan.completed", "scan.regressed"],
+        "minSeverity": None,
+        "owned": True,
+        "consecutiveFailures": 0,
+        "lastFailureAt": None,
+        "pausedBySystem": False,
+        "createdAt": "2026-12-26T10:00:00.000Z",
+    } | extra
+
+
+def comparison(**extra: Any) -> dict[str, Any]:
+    def scan(letter: str, incomplete: bool) -> dict[str, Any]:
+        return {
+            "id": letter * 32,
+            "url": f"https://example.com/{letter}",
+            "scannedAt": "2027-01-01T00:00:00.000Z",
+            "findingsCount": 3,
+            "incomplete": incomplete,
+        }
+
+    return {
+        "before": scan("a", False),
+        "after": scan("b", True),
+        "counts": {"added": 1, "removed": 1, "changed": 1, "unchanged": 1},
+        "added": [{"id": "new--1", "title": "New", "severity": "high"}],
+        "removed": [{"title": "Gone", "severity": "low"}],
+        "changed": [
+            {"id": "c--1", "title": "Worse", "severity": "critical", "previousSeverity": "info"}
+        ],
+        "unchanged": [{"id": "s--1", "title": "Same", "severity": "medium"}],
+    } | extra
+
+
+def tracking(**extra: Any) -> dict[str, Any]:
+    return {
+        "findingId": "csp--1a2b",
+        "status": "fixed",
+        "note": None,
+        "assignee": None,
+        "dueAt": None,
+        "updatedAt": "2027-01-02T00:00:00.000Z",
     } | extra
 
 

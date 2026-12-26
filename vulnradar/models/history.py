@@ -32,7 +32,8 @@ class HistoryScan:
     """Whether part of the scan is missing. None if the server does not say.
 
     True for one page of a crawl, which had no host checks. For a crawl, False does
-    not count pages that could not be read: history.get() does.
+    not count pages that could not be read, and for any scan it does not count a port
+    scan that could not run: history.get() does.
     """
     error: str | None
     """Why the scan failed, from servers that say."""
@@ -159,6 +160,40 @@ class ShareLink:
             expires_at=expires_at,
             publicly_listed=required(data, "publiclyListed", bool),
         )
+
+
+@dataclass
+class FindingTracking:
+    """What you did about one finding, on every scan of the same address."""
+
+    finding_id: str
+    status: str
+    """``open``, ``in_progress``, ``fixed``, ``accepted_risk`` or ``wont_fix``."""
+    note: str | None
+    assignee: str | None
+    due_at: datetime | None
+    updated_at: datetime | None
+    """None for a finding that is open."""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> FindingTracking:
+        return cls(
+            finding_id=required(data, "findingId", str),
+            status=required(data, "status", str),
+            note=text(data.get("note")),
+            assignee=text(data.get("assignee")),
+            due_at=timestamp(data.get("dueAt")),
+            updated_at=timestamp(data.get("updatedAt")),
+        )
+
+
+@dataclass
+class Screenshot:
+    """The picture taken with a scan."""
+
+    content: bytes = field(repr=False)
+    content_type: str
+    """Such as ``image/jpeg``."""
 
 
 @dataclass
