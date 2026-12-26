@@ -6,7 +6,7 @@ from datetime import datetime
 from email.message import Message
 from typing import Any
 
-from .fields import integer, required_list, tags, text, timestamp
+from .fields import integer, required, required_list, tags, text, timestamp
 from .summary import Summary
 
 
@@ -134,6 +134,30 @@ class ScanSettings:
             notes=text(data.get("notes")),
             is_public=is_public,
             team_ids=required_list(data, "teamIds"),
+        )
+
+
+@dataclass
+class ShareLink:
+    """A link that shows one scan to anyone who has it."""
+
+    url: str
+    token: str
+    expires_at: datetime | None
+    """When it stops working. None means never."""
+    publicly_listed: bool
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ShareLink:
+        expires_at = timestamp(data["expiresAt"])
+        if expires_at is None and data["expiresAt"] is not None:
+            # Must not read as a link that never expires.
+            raise ValueError("expiresAt")
+        return cls(
+            url=required(data, "url", str),
+            token=required(data, "token", str),
+            expires_at=expires_at,
+            publicly_listed=required(data, "publiclyListed", bool),
         )
 
 

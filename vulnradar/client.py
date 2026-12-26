@@ -21,10 +21,13 @@ from .models.crawl import CrawlResult, DiscoveryResult
 from .models.scan_result import ScanResult
 from .models.version import VersionInfo
 from .replies import read_reply, require
+from .services.badge_service import BadgeService
 from .services.discovery_service import DiscoveryService
+from .services.domain_service import DomainService
 from .services.history_service import HistoryService
 from .services.metadata_service import MetadataService
 from .services.scan_service import ScanOptions, ScanService, check_positive
+from .services.schedule_service import ScheduleService
 from .utils.url_validation import with_scheme
 
 
@@ -77,6 +80,9 @@ class VulnRadar:
         self._history_service = HistoryService(self._http)
         self._discovery_service = DiscoveryService(self._http)
         self._metadata_service = MetadataService(self._http)
+        self._badge_service = BadgeService(self._http)
+        self._schedule_service = ScheduleService(self._http)
+        self._domain_service = DomainService(self._http)
 
     @property
     def scans(self) -> ScanService:
@@ -92,6 +98,21 @@ class VulnRadar:
     def metadata(self) -> MetadataService:
         """Access API metadata such as finding type definitions."""
         return self._metadata_service
+
+    @property
+    def badges(self) -> BadgeService:
+        """Make and change the badges of your sites."""
+        return self._badge_service
+
+    @property
+    def schedules(self) -> ScheduleService:
+        """Set up scans that run by themselves."""
+        return self._schedule_service
+
+    @property
+    def domains(self) -> DomainService:
+        """Add domains and verify that they are yours."""
+        return self._domain_service
 
     def scan(
         self,

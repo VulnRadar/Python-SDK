@@ -1,21 +1,42 @@
 from __future__ import annotations
 
+import builtins
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, Literal, TypedDict, Unpack
 
 from ..constants import SLOW_REQUEST_TIMEOUT
 from ..enums import ReportFormat
 from ..exceptions import NoResultError, UnexpectedResponseError
 from ..http import HTTPClient
 from ..models.crawl import parse_result
-from ..models.history import DeleteScanResult, HistoryList, HistoryScan, Report, ScanSettings
+from ..models.fields import required_list, tags
+from ..models.history import (
+    DeleteScanResult,
+    HistoryList,
+    HistoryScan,
+    Report,
+    ScanSettings,
+    ShareLink,
+)
 from ..models.scan_result import ScanResult
 from ..replies import read_reply, require
-from ..utils.scan_id import scan_id_segment
+from ..utils.scan_id import scan_id_segment, tag_segment
 
 _PAGE_SIZE = 100  # the most the server returns at once
 _MAX_NOTES = 2000
 _MAX_IDLE_PAGES = 3  # pages in a row with nothing new
+
+
+class ShareOptions(TypedDict, total=False):
+    """Optional settings of a share link. An existing link keeps what is left out."""
+
+    expires_in_days: Literal[7, 30, 90] | None
+    """When a link stops working. None, and a new link without this, never expires."""
+    publicly_listed: bool
+    """List the scan on the Public Scans page. A new link is not listed."""
+
+
+_SHARE_FIELDS = {"expires_in_days": "expiresInDays", "publicly_listed": "publiclyListed"}
 
 
 def _scan_path(scan_id: str) -> str:
@@ -134,6 +155,47 @@ class HistoryService:
         reply = self._http.patch(_scan_path(scan_id), changes)
         return read_reply(ScanSettings.from_dict, reply)
 
+    def share(self, scan_id: str, **options: Unpack[ShareOptions]) -> ShareLink:
+        """Make a link that shows a finished scan to anyone who has it.
+
+        A scan has one link: asking again returns it, changed as you say. Sharing and
+        tags need a server on 4.1 or newer. The key needs the ``share:write`` permission.
+
+        Args:
+            scan_id: The id of the scan. It must be your own.
+            **options: See ShareOptions.
+        """
+        unknown = options.keys() - _SHARE_FIELDS.keys()
+        if unknown:
+            raise TypeError(f"Unknown share option: {', '.join(sorted(unknown))}")
+        changes = {_SHARE_FIELDS[name]: value for name, value in options.items()}
+        reply = self._http.post(f"{_scan_path(scan_id)}/share", changes)
+        return read_reply(ShareLink.from_dict, reply)
+
+    def unshare(self, scan_id: str) -> None:
+        """End a scan's share link. Sharing it again makes a new one."""
+        reply = self._http.delete(f"{_scan_path(scan_id)}/share")
+        read_reply(require("message", str), reply)
+
+    def add_tag(self, scan_id: str, tag: str) -> builtins.list[str]:
+        """Add a tag to a scan. The key needs the ``tag:write`` permission.
+
+        The server stores it in lower case and cuts one that is too long.
+
+        Returns:
+            All the scan's tags.
+        """
+        return read_reply(_tags, self._http.post(f"{_scan_path(scan_id)}/tags", {"tag": tag}))
+
+    def remove_tag(self, scan_id: str, tag: str) -> builtins.list[str]:
+        """Remove a tag from a scan, whether you or the server added it.
+
+        Returns:
+            The tags the scan still has.
+        """
+        path = f"{_scan_path(scan_id)}/tags/{tag_segment(tag)}"
+        return read_reply(_tags, self._http.delete(path))
+
     def summary(self, scan_id: str, *, regenerate: bool = False) -> str:
         """A short written summary of a scan by the server's AI.
 
@@ -206,6 +268,10 @@ class HistoryService:
         incomplete = self.get(scan_id).incomplete
         content, headers = self._http.get_file(f"{_scan_path(scan_id)}/report", params=params)
         return Report.from_headers(content, headers, incomplete)
+
+
+def _tags(data: dict[str, Any]) -> list[str]:
+    return tags(required_list(data, "tags"))
 
 
 def _message(data: dict[str, Any]) -> str:

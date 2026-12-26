@@ -369,6 +369,57 @@ client.history.delete_all(confirm=True)  # every scan, and it cannot be undone
 
 Deleting needs a key with the `scan:delete` permission, which new keys do not have.
 
+### Share and tag
+
+These need a server on 4.1 or newer.
+
+```python
+link = client.history.share(scan_id, expires_in_days=30)  # 7, 30, 90 or None for never
+print(link.url, link.expires_at)
+client.history.unshare(scan_id)
+
+tags = client.history.add_tag(scan_id, "production")
+tags = client.history.remove_tag(scan_id, "production")
+```
+
+Anyone with the link can read the scan. A new link never expires unless you say so. The key
+needs the `share:write` or `tag:write` permission.
+
+---
+
+## Badges, Schedules and Domains
+
+These need a server on 4.1 or newer, and a key with the permission for each: `badge:read`,
+`badge:write`, `schedule:read`, `schedule:write`, `domain:read` and `domain:write`. Keys made
+before 4.1 do not have them until you turn them on. Without one, a call raises
+`ForbiddenError`.
+
+```python
+# A badge follows the newest result of a site you have scanned.
+badge = client.badges.create("https://example.com")
+print(badge.image_url, badge.report_url)
+client.badges.set_options(badge.token, {**(badge.options or {}), "theme": "light"})
+client.badges.revoke(badge.token)
+
+# Scan a site every Monday at 03:00 UTC. For day_of_week, 0 is Sunday.
+schedule = client.schedules.create(
+    "https://example.com", frequency="weekly", day_of_week=1, hour_utc=3
+)
+client.schedules.update(schedule.id, active=False)  # pause it
+client.schedules.delete(schedule.id)
+
+# Prove that a domain is yours, which port scans and active probes need.
+domain = client.domains.add("example.com")
+print(domain.record_name, domain.record_value)  # publish this TXT record first
+check = client.domains.verify(domain.id)
+print(check.verified, check.error)
+```
+
+`badges.list()`, `schedules.list()` and `domains.list()` return what you have. A site has one
+running schedule, so `schedules.create()` returns an existing one unchanged: use `update()` to
+change it. With `keep_latest_only=True` every run deletes the site's older scheduled results,
+and the key also needs `scan:delete`. A domain can only be removed on the website.
+
 ---
 
 ## Account

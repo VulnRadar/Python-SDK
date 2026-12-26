@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import quote
 
 # What API version 4 calls a scan: 32 lowercase hexadecimal characters.
 _SCAN_ID = re.compile(r"[0-9a-f]{32}")
@@ -31,3 +32,23 @@ def request_id_segment(request_id: str) -> str:
     if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
         raise ValueError(f"Not a valid request id: {request_id!r}")
     return request_id
+
+
+def number_segment(number: int) -> str:
+    """Return the id of a schedule or domain that is safe to put in an address."""
+    if type(number) is not int or number < 1:
+        raise ValueError(f"Not a valid id: {number!r}")
+    return str(number)
+
+
+def tag_segment(tag: str) -> str:
+    """Return a tag that is safe to put in an address.
+
+    Raises:
+        ValueError: If it is empty or would lead to another address.
+    """
+    name = tag.strip()
+    # Dots are resolved on the way, and "tags/.." is the scan itself.
+    if not name or {".", ".."} & set(name.replace("\\", "/").split("/")):
+        raise ValueError(f"Not a valid tag: {tag!r}")
+    return quote(name, safe="")

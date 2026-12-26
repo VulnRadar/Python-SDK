@@ -288,7 +288,7 @@ def _status_path(scan_id: str) -> str:
 def _payload(url: str, scanners: Sequence[str] | None, options: ScanOptions) -> dict[str, Any]:
     payload: dict[str, Any] = {"url": validate_url(url)}
     if scanners is not None:
-        payload["scanners"] = _check_scanners(scanners)
+        payload["scanners"] = check_scanners(scanners)
     for name, value in options.items():
         if name not in _FIELD_NAMES:
             raise TypeError(f"Unknown scan option: {name}")
@@ -316,7 +316,7 @@ def _origin(url: str) -> tuple[str, str, int | None]:
     return parts.scheme, host, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
 
 
-def _check_scanners(scanners: Sequence[str]) -> list[str]:
+def check_scanners(scanners: Sequence[str]) -> list[str]:
     # Older servers accept an unknown name and then run nothing, which looks clean.
     if isinstance(scanners, str) or not scanners:
         raise ValueError("scanners must be a non-empty list of scanner names, or None.")
