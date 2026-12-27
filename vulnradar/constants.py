@@ -34,6 +34,11 @@ ACTIVE_PROBES: tuple[str, ...] = (
     "cors",
     "http-methods",
     "x-forwarded-host",
+    # The bare active-probes does not start the ones from here on.
+    "path-traversal",
+    "sqli-boolean",
+    "crlf-injection",
+    "xss-parameter",
     # These two write no finding, only answers for the server's API report.
     "api-methods",
     "graphql-depth",

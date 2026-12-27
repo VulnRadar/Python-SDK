@@ -105,6 +105,19 @@ def test_start_sends_the_chosen_options(client: VulnRadar, transport: FakeTransp
     }
 
 
+@pytest.mark.parametrize(
+    "probe", ["path-traversal", "sqli-boolean", "crlf-injection", "xss-parameter"]
+)
+def test_the_newer_probes_can_be_named(
+    client: VulnRadar, transport: FakeTransport, probe: str
+) -> None:
+    transport.reply(body=samples.started())
+
+    client.scans.start("https://example.com", scanners=[f"active-probes:{probe}"])
+
+    assert transport.sent_json()["scanners"] == [f"active-probes:{probe}"]
+
+
 def test_a_crawl_returns_its_pages(
     client: VulnRadar, transport: FakeTransport, clock: Clock
 ) -> None:

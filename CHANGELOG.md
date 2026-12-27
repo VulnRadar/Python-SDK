@@ -23,6 +23,9 @@ It has been tested against running servers on VulnRadar 4.2.4, 4.2.0 and 4.1.0.
   assignee and a date.
 - `history.screenshot()` downloads the picture taken with a scan.
 - Schedules have `ai_review`, on servers from 4.2.2.
+- The probes `active-probes:path-traversal`, `active-probes:sqli-boolean` and
+  `active-probes:crlf-injection` (servers from 4.1) and `active-probes:xss-parameter` (from
+  4.2.5) are accepted. They run only when you name them.
 
 A key needs the permission for some of these: `webhook:read`, `webhook:write` and
 `finding:write`. No key has them until you turn them on, and without one the call raises

@@ -24,6 +24,10 @@ class Scanner(StrEnum):
 
     ACTIVE_PROBES needs a verified domain. A single probe is chosen with a name
     such as ``active-probes:xss``.
+
+    Newer probes run only when you name them: ``path-traversal``, ``sqli-boolean`` and
+    ``crlf-injection`` need server 4.1, ``xss-parameter`` needs 4.2.5. A server before 4.2
+    does not refuse a probe it lacks: it leaves it out without a word.
     """
 
     HEADERS = "headers"
