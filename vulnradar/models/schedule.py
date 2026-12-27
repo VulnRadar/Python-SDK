@@ -30,6 +30,8 @@ class Schedule:
     capture_screenshot: bool
     keep_latest_only: bool
     """Whether each run that works deletes the site's older scheduled results."""
+    ai_review: bool | None
+    """Whether AI checks each run's findings. None from servers before 4.2.2."""
     owned: bool
     """False for one that a teammate shares with you."""
     last_run_at: datetime | None
@@ -37,12 +39,14 @@ class Schedule:
     last_outcome: str | None
     """``scanned`` when the last run worked, otherwise why it did not."""
     last_outcome_reason: str | None
+    """Why it did not run, or what a run that worked had to leave out."""
     created_at: datetime | None
     raw: dict[str, Any] = field(repr=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Schedule:
         scanners = data["scanners"]
+        ai_review = data.get("aiReview")
         return cls(
             id=required(data, "id", int),
             url=required(data, "url", str),
@@ -57,6 +61,7 @@ class Schedule:
             port_scan=required(data, "portScan", bool),
             capture_screenshot=required(data, "captureScreenshot", bool),
             keep_latest_only=required(data, "keepLatestOnly", bool),
+            ai_review=ai_review if isinstance(ai_review, bool) else None,
             owned=required(data, "owned", bool),
             last_run_at=timestamp(data.get("lastRunAt")),
             next_run_at=timestamp(data.get("nextRunAt")),

@@ -14,6 +14,7 @@ from vulnradar import (
     ScanResult,
     Severity,
     VulnRadar,
+    VulnRadarError,
 )
 
 pytestmark = pytest.mark.live
@@ -59,6 +60,13 @@ def test_badges_schedules_and_domains_can_be_listed(client: VulnRadar) -> None:
         client.badges.list()
         client.schedules.list()
         client.domains.list()
+    except (ForbiddenError, NotFoundError) as error:
+        pytest.skip(f"The key or the server does not offer them: {error}")
+
+
+def test_webhooks_can_be_listed(client: VulnRadar) -> None:
+    try:
+        client.webhooks.list()
     except (ForbiddenError, NotFoundError) as error:
         pytest.skip(f"The key or the server does not offer them: {error}")
 
@@ -138,7 +146,12 @@ def test_a_cancelled_scan_ends_as_failed(
     job = client.scans.start(target_url, public=False)
     created_scan_ids.append(job.id)
 
-    client.scans.cancel(job.id)
+    try:
+        client.scans.cancel(job.id)
+    except VulnRadarError as error:
+        if error.status_code != 409:
+            raise
+        pytest.skip(f"The scan was faster: {error}")
 
     with pytest.raises(ScanFailedError):
         client.scans.wait(job.id, timeout=60)

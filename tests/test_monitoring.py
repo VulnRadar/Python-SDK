@@ -63,6 +63,7 @@ def test_every_field_of_a_schedule_is_read() -> None:
         port_scan=False,
         capture_screenshot=False,
         keep_latest_only=False,
+        ai_review=False,
         owned=True,
         last_run_at=day(1),
         next_run_at=day(2),
@@ -81,12 +82,13 @@ def test_every_field_of_a_schedule_is_read() -> None:
         ("portScan", "port_scan"),
         ("captureScreenshot", "capture_screenshot"),
         ("keepLatestOnly", "keep_latest_only"),
+        ("aiReview", "ai_review"),
         ("owned", "owned"),
     ],
 )
 def test_each_switch_of_a_schedule_is_its_own(key: str, name: str) -> None:
-    keys = ("active", "isPublic", "portScan", "captureScreenshot", "keepLatestOnly", "owned")
-    off: dict[str, Any] = dict.fromkeys(keys, False)
+    keys = ("active", "isPublic", "portScan", "captureScreenshot", "keepLatestOnly", "aiReview")
+    off: dict[str, Any] = dict.fromkeys((*keys, "owned"), False)
 
     schedule = Schedule.from_dict(samples.schedule(**(off | {key: True})))
 
@@ -96,9 +98,17 @@ def test_each_switch_of_a_schedule_is_its_own(key: str, name: str) -> None:
         "port_scan": schedule.port_scan,
         "capture_screenshot": schedule.capture_screenshot,
         "keep_latest_only": schedule.keep_latest_only,
+        "ai_review": schedule.ai_review,
         "owned": schedule.owned,
     }
     assert [switch for switch, on in switches.items() if on] == [name]
+
+
+def test_a_server_that_ignores_ai_review_does_not_look_like_one_that_turned_it_off() -> None:
+    data = samples.schedule()
+    del data["aiReview"]
+
+    assert Schedule.from_dict(data).ai_review is None
 
 
 def test_every_field_of_a_domain_is_read() -> None:
@@ -231,6 +241,7 @@ def test_a_schedule_is_made_with_its_options(client: VulnRadar, transport: FakeT
         port_scan=True,
         capture_screenshot=True,
         keep_latest_only=False,
+        ai_review=True,
     )
 
     assert sent(transport) == ("POST", "/schedules")
@@ -246,6 +257,7 @@ def test_a_schedule_is_made_with_its_options(client: VulnRadar, transport: FakeT
         "portScan": True,
         "captureScreenshot": True,
         "keepLatestOnly": False,
+        "aiReview": True,
     }
 
 
@@ -438,6 +450,10 @@ def test_an_id_cannot_lead_to_another_address(
         lambda: client.schedules.update(wrong, active=False),
         lambda: client.domains.verify(wrong),
         lambda: client.badges.revoke(f"../{wrong}"),
+        lambda: client.webhooks.update(wrong, active=False),
+        lambda: client.webhooks.delete(wrong),
+        lambda: client.webhooks.deliveries(wrong),
+        lambda: client.history.compare(samples.SCAN_ID, wrong),
     ]
     for call in calls:
         with pytest.raises(ValueError, match="Not a valid"):

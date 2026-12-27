@@ -2,25 +2,29 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Iterator, Sequence
+from datetime import date, datetime
 from typing import Any, Literal, TypedDict, Unpack
 
 from ..constants import SLOW_REQUEST_TIMEOUT
 from ..enums import ReportFormat
 from ..exceptions import NoResultError, UnexpectedResponseError
 from ..http import HTTPClient
+from ..models.comparison import ScanComparison
 from ..models.crawl import parse_result
 from ..models.fields import required_list, tags
 from ..models.history import (
     DeleteScanResult,
+    FindingTracking,
     HistoryList,
     HistoryScan,
     Report,
     ScanSettings,
+    Screenshot,
     ShareLink,
 )
 from ..models.scan_result import ScanResult
 from ..replies import read_reply, require
-from ..utils.scan_id import scan_id_segment, tag_segment
+from ..utils.scan_id import finding_id_segment, scan_id_segment, tag_segment
 
 _PAGE_SIZE = 100  # the most the server returns at once
 _MAX_NOTES = 2000
@@ -37,6 +41,21 @@ class ShareOptions(TypedDict, total=False):
 
 
 _SHARE_FIELDS = {"expires_in_days": "expiresInDays", "publicly_listed": "publiclyListed"}
+
+
+class FindingOptions(TypedDict, total=False):
+    """Optional details of what you did about a finding. None clears one, and one that is
+    left out stays as it is."""
+
+    note: str | None
+    """At most 2000 characters. Private: showing it on shared pages is done on the website."""
+    assignee: str | None
+    """Whoever takes care of it, at most 120 characters."""
+    due_at: date | None
+    """A date, or a datetime with a time zone."""
+
+
+_FINDING_FIELDS = {"note": "note", "assignee": "assignee", "due_at": "dueAt"}
 
 
 def _scan_path(scan_id: str) -> str:
@@ -123,6 +142,72 @@ class HistoryService:
         if data.get("summary") == {}:
             raise NoResultError(scan_id, body=data)
         return read_reply(parse_result, data)
+
+    def compare(self, scan_id: str, other_id: str | None = None) -> ScanComparison:
+        """What changed between two finished scans of yours.
+
+        This, screenshot() and set_finding_status() need a server on 4.2 or newer.
+
+        Args:
+            scan_id: The id of a scan.
+            other_id: The id of the other one. If None, the finished scan of the same
+                address before this one.
+
+        Raises:
+            NotFoundError: If a scan does not exist, or there is no earlier one.
+            VulnRadarError: With the ``status_code`` 409 if one of them did not finish.
+        """
+        params = None if other_id is None else {"with": scan_id_segment(other_id)}
+        reply = self._http.get(f"{_scan_path(scan_id)}/compare", params=params)
+        return read_reply(ScanComparison.from_dict, reply)
+
+    def screenshot(self, scan_id: str) -> Screenshot:
+        """The picture of the page taken with a scan.
+
+        Only a scan started with ``capture_screenshot=True`` can have one.
+
+        Raises:
+            NotFoundError: If the scan does not exist or has no picture.
+        """
+        content, headers = self._http.get_file(f"{_scan_path(scan_id)}/screenshot")
+        return Screenshot(content, headers.get("Content-Type", ""))
+
+    def set_finding_status(
+        self,
+        scan_id: str,
+        finding_id: str,
+        status: Literal["open", "in_progress", "fixed", "accepted_risk", "wont_fix"],
+        **options: Unpack[FindingOptions],
+    ) -> FindingTracking:
+        """Record what you did about a finding.
+
+        It holds on every scan of the same address and does not change the grade.
+        ``accepted_risk`` and ``wont_fix`` also stop alerts about the finding there.
+        ``open`` clears it, with its note, assignee and date.
+
+        The key needs the ``finding:write`` permission.
+
+        Args:
+            scan_id: The id of a scan of yours that has the finding.
+            finding_id: The ``id`` of the finding.
+            status: What you did about it.
+            **options: See FindingOptions.
+        """
+        unknown = options.keys() - _FINDING_FIELDS.keys()
+        if unknown:
+            raise TypeError(f"Unknown finding option: {', '.join(sorted(unknown))}")
+        if status == "open" and options:
+            # The server would drop them without a word.
+            raise ValueError("An open finding keeps no note, assignee or date.")
+        changes: dict[str, Any] = {_FINDING_FIELDS[name]: v for name, v in options.items()}
+        due_at = options.get("due_at")
+        if due_at is not None:
+            if isinstance(due_at, datetime) and due_at.utcoffset() is None:
+                raise ValueError("due_at needs a time zone, or give a date without a time.")
+            changes["dueAt"] = due_at.isoformat()
+        path = f"{_scan_path(scan_id)}/findings/{finding_id_segment(finding_id)}"
+        reply = self._http.patch(path, {"status": status, **changes})
+        return read_reply(FindingTracking.from_dict, reply)
 
     def update(
         self,

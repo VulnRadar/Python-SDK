@@ -44,6 +44,13 @@ CALLS: dict[str, Call] = {
     "share": lambda sdk: sdk.history.share(samples.SCAN_ID),
     "unshare": lambda sdk: sdk.history.unshare(samples.SCAN_ID),
     "add tag": lambda sdk: sdk.history.add_tag(samples.SCAN_ID, "a"),
+    "webhooks": lambda sdk: sdk.webhooks.list(),
+    "webhook create": lambda sdk: sdk.webhooks.create("https://example.com/hook"),
+    "webhook update": lambda sdk: sdk.webhooks.update(1, active=False),
+    "webhook delete": lambda sdk: sdk.webhooks.delete(1),
+    "webhook deliveries": lambda sdk: sdk.webhooks.deliveries(1),
+    "compare": lambda sdk: sdk.history.compare(samples.SCAN_ID),
+    "finding status": lambda sdk: sdk.history.set_finding_status(samples.SCAN_ID, "a", "fixed"),
     "remove tag": lambda sdk: sdk.history.remove_tag(samples.SCAN_ID, "a"),
 }
 
