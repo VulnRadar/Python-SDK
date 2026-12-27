@@ -42,8 +42,9 @@ class ScheduleOptions(TypedDict, total=False):
     scans with a share link stay. The key also needs the ``scan:delete`` permission."""
     ai_review: bool
     """After each run that works, check the findings with AI and write a summary. It uses
-    your AI allowance and then your credits. The key also needs the ``scan:write``
-    permission. Servers before 4.2.2 ignore it: ``Schedule.ai_review`` is then None."""
+    your AI allowance and then your credits, or your own AI key. The key also needs the
+    ``scan:write`` permission. Servers before 4.2.2 ignore it, and ``Schedule.ai_review``
+    is then None. They refuse an update that changes nothing else."""
 
 
 _FIELD_NAMES = {

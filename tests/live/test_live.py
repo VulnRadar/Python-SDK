@@ -14,6 +14,7 @@ from vulnradar import (
     ScanResult,
     Severity,
     VulnRadar,
+    VulnRadarError,
 )
 
 pytestmark = pytest.mark.live
@@ -145,7 +146,12 @@ def test_a_cancelled_scan_ends_as_failed(
     job = client.scans.start(target_url, public=False)
     created_scan_ids.append(job.id)
 
-    client.scans.cancel(job.id)
+    try:
+        client.scans.cancel(job.id)
+    except VulnRadarError as error:
+        if error.status_code != 409:
+            raise
+        pytest.skip(f"The scan was faster: {error}")
 
     with pytest.raises(ScanFailedError):
         client.scans.wait(job.id, timeout=60)

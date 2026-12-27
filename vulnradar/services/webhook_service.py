@@ -22,9 +22,12 @@ class WebhookOptions(TypedDict, total=False):
     in the same call. All but ``generic`` need a plan with chat alerts."""
     events: Sequence[Literal["scan.completed", "scan.regressed"]]
     """What to send. If left out, chat services get only ``scan.regressed`` and any
-    other address gets both."""
+    other address gets both. ``scan.regressed`` is sent only for new critical or high
+    findings, and needs a plan with regression alerts: without one the server accepts it
+    and sends nothing."""
     min_severity: Severity | Literal["critical", "high", "medium", "low", "info"] | None
-    """Send only scans with a finding this severe or worse. None sends every scan."""
+    """Send only scans with a finding this severe or worse. None sends every scan. For
+    ``scan.regressed`` only the new findings count."""
 
 
 _FIELD_NAMES = {
@@ -58,7 +61,8 @@ class WebhookService:
         """Make a webhook. The account gets an email about it.
 
         Keep the ``secret`` of the result: it signs the deliveries and is never shown
-        again. A lost one can only be replaced on the website.
+        again. A lost one can only be replaced on the website. If the rest of the reply
+        cannot be read, the ``body`` of the UnexpectedResponseError still holds it.
 
         The key needs the ``webhook:write`` and ``scan:read`` permissions.
 
@@ -91,6 +95,9 @@ class WebhookService:
             **options: See WebhookOptions.
         """
         changes = _payload(options)
+        if url is None and options.get("type") == "auto":
+            # The server would leave the type as it is without a word.
+            raise ValueError("type can only be auto together with a url.")
         if active is not None:
             changes["active"] = active
         if url is not None:

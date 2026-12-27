@@ -167,6 +167,9 @@ def test_a_wrong_webhook_change_is_not_sent(client: VulnRadar, transport: FakeTr
         client.webhooks.update(5, **empty)
     with pytest.raises(ValueError, match="Nothing to change"):
         client.webhooks.update(5)
+    # Without an address there is nothing to read the type from.
+    with pytest.raises(ValueError, match="auto"):
+        client.webhooks.update(5, type="auto", name="CI")
 
     assert transport.sent == []
 
@@ -190,6 +193,15 @@ def test_the_deliveries_of_a_webhook_are_listed(
     assert sent(transport) == ("GET", "/webhooks/5/deliveries")
     assert answered == WebhookDelivery(9, "scan.completed", 500, datetime(2027, 1, 1, tzinfo=UTC))
     assert silent.http_status is None
+
+
+def test_a_delivery_without_a_status_does_not_read_as_unanswered(
+    client: VulnRadar, transport: FakeTransport
+) -> None:
+    transport.reply(body={"deliveries": [{"id": 9, "event": "scan.completed"}]})
+
+    with pytest.raises(UnexpectedResponseError):
+        client.webhooks.deliveries(5)
 
 
 def test_two_scans_are_compared(client: VulnRadar, transport: FakeTransport) -> None:

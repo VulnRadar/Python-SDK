@@ -17,8 +17,8 @@ class ComparedScan:
     scanned_at: datetime | None
     findings_count: int | None
     incomplete: bool
-    """Whether the server says that part of the scan is missing. The result from
-    history.get() can name more."""
+    """Whether part of the scan is missing. It does not count a port scan that could not
+    run, or pages of a crawl that could not be read: history.get() does."""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ComparedScan:
@@ -57,8 +57,9 @@ class ComparedFinding:
 class ScanComparison:
     """What changed between two scans.
 
-    A finding in ``removed`` is not always fixed: the newer scan may have checked less.
-    Look at ``after.incomplete``, and at which scanners each scan ran.
+    A finding in ``removed`` is not always fixed, and one in ``added`` is not always new:
+    one of the scans may have checked less. Look at ``incomplete`` of both, and at which
+    scanners each one ran.
     """
 
     before: ComparedScan

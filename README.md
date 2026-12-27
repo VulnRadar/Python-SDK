@@ -291,8 +291,9 @@ client.webhooks.update(hook.id, active=False)  # pause it
 client.webhooks.delete(hook.id)
 ```
 
-Discord, Slack and Teams addresses are recognised by themselves, and need a plan with chat
-alerts. The server never repeats a webhook's address, only its host in `url_host`. After
+`scan.regressed` is sent when a scan has new critical or high findings. It needs a plan with
+regression alerts: without one the server accepts it and sends nothing. Discord, Slack and
+Teams addresses are recognised by themselves, and need a plan with chat alerts. The server never repeats a webhook's address, only its host in `url_host`. After
 several failed deliveries in a row it pauses the webhook, and `paused_by_system` is `True`.
 
 ### Check a delivery
@@ -395,12 +396,14 @@ changes = client.history.compare(scan_id)  # with the scan of the same address b
 
 for finding in changes.added:
     print("New:", finding.title, finding.severity)
-if changes.after.incomplete:
-    print("The newer scan is partial, so a finding in changes.removed may still be there.")
+if changes.before.incomplete or changes.after.incomplete:
+    print("One of the scans is partial, so not every difference is a real one.")
 ```
 
 `compare(scan_id, other_id)` compares any two finished scans. `before` is always the older one.
-A finding is also in `removed` if the newer scan did not run the scanner that found it.
+A finding is also in `removed` if the newer scan did not check for it, and in `added` if the
+older one did not. `incomplete` here does not count a port scan that could not run or pages of
+a crawl that could not be read: `history.get()` does.
 
 ### Track a finding
 
@@ -497,8 +500,8 @@ afterwards. A scheduled port scan without that proof is left out. From server 4.
 `result.incomplete` then has `port-scan`; before that, only a missing `raw["portScan"]` shows it.
 
 With `ai_review=True`, a schedule has AI check the findings of every run and write a summary.
-It uses your AI allowance and then your credits, needs `scan:write` as well, and works from
-server 4.2.2 on. Older servers ignore it: `schedule.ai_review` is then `None`.
+It uses your AI allowance and then your credits, or your own AI key. It needs `scan:write` as
+well, and works from server 4.2.2 on. Older servers ignore it: `schedule.ai_review` is then `None`.
 
 ---
 

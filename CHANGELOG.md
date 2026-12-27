@@ -12,7 +12,7 @@ dates on PyPI (UTC).
 Covers what VulnRadar 4.2 adds to its API. Servers on 4.0 and 4.1 keep working, but have none
 of the new calls, which raise `NotFoundError` there.
 
-It has been tested against running servers on VulnRadar 4.2.2, 4.2.0 and 4.1.0.
+It has been tested against running servers on VulnRadar 4.2.4, 4.2.0 and 4.1.0.
 
 ### Added
 
