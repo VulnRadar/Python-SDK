@@ -7,6 +7,11 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
+## 4.2.1
+
+Follows VulnRadar 4.2.6. The new probe was checked against the code of that server, not with a
+real scan.
+
 ### Added
 
 - The probe `active-probes:sqli-time` is accepted, for servers from 4.2.6. It runs only when
