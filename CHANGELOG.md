@@ -7,6 +7,21 @@ dates on PyPI (UTC).
 
 ## Unreleased
 
+## 4.2.1
+
+Follows VulnRadar 4.2.6. The new probe was checked against the code of that server, not with a
+real scan.
+
+### Added
+
+- The probe `active-probes:sqli-time` is accepted, for servers from 4.2.6. It runs only when
+  you name it.
+
+### Changed
+
+- The documentation says that `Domain.record_value` stays readable after the domain is
+  verified, on servers from 4.2.6.
+
 ## 4.2.0
 
 Covers what VulnRadar 4.2 adds to its API. Servers on 4.0 and 4.1 keep working, but have none

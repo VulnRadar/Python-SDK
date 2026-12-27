@@ -39,6 +39,7 @@ ACTIVE_PROBES: tuple[str, ...] = (
     "sqli-boolean",
     "crlf-injection",
     "xss-parameter",
+    "sqli-time",
     # These two write no finding, only answers for the server's API report.
     "api-methods",
     "graphql-depth",

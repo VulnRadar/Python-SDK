@@ -23,7 +23,8 @@ class Domain:
     record_name: str
     """The name of the TXT record to publish."""
     record_value: str | None
-    """The value of that record. None once verified, and for a teammate's domain.
+    """The value of that record. None for a teammate's domain, and on servers before 4.2.6
+    also once verified.
 
     Keep it: for active probes and port scans the web server must answer it too, at
     ``/.well-known/vulnradar-verify/`` and the part after ``=``.

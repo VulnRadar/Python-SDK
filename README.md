@@ -495,9 +495,10 @@ domain can only be removed on the website.
 
 Port scans and active probes need a verified domain and one thing more: the web server
 itself must answer `record_value` at `/.well-known/vulnradar-verify/<token>`, where the token
-is the part of it after `=`. Save the value before you verify, because it is `None`
-afterwards. A scheduled port scan without that proof is left out. From server 4.2 on,
-`result.incomplete` then has `port-scan`; before that, only a missing `raw["portScan"]` shows it.
+is the part of it after `=`. On a server before 4.2.6, save the value before you verify,
+because it is `None` afterwards. A scheduled port scan without that proof is left out. From
+server 4.2 on, `result.incomplete` then has `port-scan`; before that, only a missing
+`raw["portScan"]` shows it.
 
 With `ai_review=True`, a schedule has AI check the findings of every run and write a summary.
 It uses your AI allowance and then your credits, or your own AI key. It needs `scan:write` as

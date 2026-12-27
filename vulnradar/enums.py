@@ -26,8 +26,9 @@ class Scanner(StrEnum):
     such as ``active-probes:xss``.
 
     Newer probes run only when you name them: ``path-traversal``, ``sqli-boolean`` and
-    ``crlf-injection`` need server 4.1, ``xss-parameter`` needs 4.2.5. A server before 4.2
-    does not refuse a probe it lacks: it leaves it out without a word.
+    ``crlf-injection`` need server 4.1, ``xss-parameter`` needs 4.2.5 and ``sqli-time``,
+    which makes the site's database pause for up to two seconds, needs 4.2.6. A server
+    before 4.2 does not refuse a probe it lacks: it leaves it out without a word.
     """
 
     HEADERS = "headers"
