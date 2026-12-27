@@ -106,7 +106,7 @@ def test_start_sends_the_chosen_options(client: VulnRadar, transport: FakeTransp
 
 
 @pytest.mark.parametrize(
-    "probe", ["path-traversal", "sqli-boolean", "crlf-injection", "xss-parameter"]
+    "probe", ["path-traversal", "sqli-boolean", "crlf-injection", "xss-parameter", "sqli-time"]
 )
 def test_the_newer_probes_can_be_named(
     client: VulnRadar, transport: FakeTransport, probe: str

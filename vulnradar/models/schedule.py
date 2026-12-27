@@ -36,6 +36,7 @@ class Schedule:
     """False for one that a teammate shares with you."""
     last_run_at: datetime | None
     next_run_at: datetime | None
+    """From server 4.2.6 on, minutes away if a passing problem stopped the last run."""
     last_outcome: str | None
     """``scanned`` when the last run worked, otherwise why it did not."""
     last_outcome_reason: str | None
